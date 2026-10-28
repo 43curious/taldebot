@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { localizedSkillGroups } from './skills';
 import { t, type Language } from './i18n';
+import type {
+    AgreementAnswer,
+    ActivityCollaborationAnswer,
+} from './reflectionQuestionnaire';
 import type { PreferenceKind } from './trackingTypes';
 
 const wording = z.object({
@@ -37,6 +41,53 @@ export const questionSchema = z.discriminatedUnion('type', [
         label: wording,
         explanation,
     }),
+    z.object({
+        type: z.literal('agreement'),
+        options: z.object({
+            anchors: z.array(wording).length(5),
+            cannot_assess: wording,
+            did_not_participate: wording,
+            unknown: wording,
+        }),
+        key: z.enum([
+            'team_overall',
+            'team_workload',
+            'team_communication',
+            'team_decisions',
+            'team_participation',
+        ]),
+        label: wording,
+        explanation,
+    }),
+    z.object({
+        type: z.literal('activity-collaboration'),
+        options: z.object({
+            yes: wording,
+            no: wording,
+            unsure: wording,
+            unknown: wording,
+        }),
+        key: z.literal('activity_collaboration'),
+        label: wording,
+        explanation,
+    }),
+    z.object({
+        type: z.literal('reflection-text'),
+        key: z.enum([
+            'team_mismatch_note',
+            'team_learning',
+            'team_contribution',
+        ]),
+        label: wording,
+        explanation,
+    }),
+    z.object({
+        type: z.literal('reflection-choice'),
+        options: z.object({ yes: wording, no: wording, unknown: wording }),
+        key: z.enum(['team_mismatch', 'teacher_conversation']),
+        label: wording,
+        explanation,
+    }),
 ]);
 export const questionnaireSchema = z.object({
     name: z.string().trim().min(1).max(120),
@@ -53,7 +104,12 @@ export const questionnaireSchema = z.object({
 export type Question = z.infer<typeof questionSchema>;
 export type QuestionAnswers = Record<
     string,
-    number | null | number[] | Record<string, 'worked' | 'never'>
+    | number
+    | null
+    | number[]
+    | string
+    | AgreementAnswer
+    | Record<string, 'worked' | 'never' | ActivityCollaborationAnswer>
 >;
 export type SurveyAudienceSnapshot = {
     className: string;

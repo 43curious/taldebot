@@ -1,5 +1,7 @@
 ---
 export const prerender = false;
+import { studentReflections } from '../../../lib/reflections';
+import { reflectionTeam } from '../../../lib/reflectionQuestionnaire';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { entryLabel } from '../../../lib/entryProvenance';
 import { db } from '../../../lib/db';
@@ -27,6 +29,7 @@ import { requireSurvey } from '../../../lib/surveyCollections';
 const id = Number(Astro.params.studentId);
 const access = Astro.locals.teacherAccess;
 requireStudent(access, id);
+const reflections = await studentReflections(db, access, id);
 let error = '';
 let feedback = '';
 let submitted: FormData | null = null;
@@ -378,6 +381,42 @@ const draft = (key: string, fallback: string) =>
                 </details>
             </section>
         </div>
+        <section class="teacher-panel mb-6 p-4 sm:p-5">
+            <h2 class="mb-3 text-base">Talde-lanaren balorazioak</h2>
+            {reflections.length ? (
+                <ul class="divide-y divide-slate-100">
+                    {reflections.map(({ survey, response }) => (
+                        <li class="py-3">
+                            <a
+                                class="inline-flex min-h-11 items-center text-sm text-teal-700"
+                                href={`/admin/surveys/${survey.id}#student-${id}`}
+                            >
+                                {survey.projectName} ·{' '}
+                                {
+                                    reflectionTeam(
+                                        survey.assignmentSnapshot,
+                                        id,
+                                    )?.teamNumber
+                                }
+                                . taldea · {survey.assignmentSnapshot?.revision}
+                                . berrikuspena →
+                            </a>
+                            <p class="text-xs text-slate-500">
+                                {survey.name} · {date(response.submittedAt)} ·{' '}
+                                {entryLabel(response.entryProvenance)}
+                                {response.answers.teacher_conversation ===
+                                    'yes' &&
+                                    ' · Pribatuan hitz egiteko eskaera'}
+                            </p>
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p class="text-sm text-slate-500">
+                    Oraindik ez dago jasotako talde-baloraziorik.
+                </p>
+            )}
+        </section>
         <section class="teacher-panel mt-5 p-5">
             <h2 class="text-base">Ikasleek adierazitako benetako elkarlana</h2>
             <p class="mt-2 text-xs leading-relaxed text-slate-500">

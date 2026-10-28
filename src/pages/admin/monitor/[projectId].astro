@@ -5,7 +5,12 @@ import ClassGraph from '../../../components/ClassGraph';
 import { teacherSurveyHref } from '../../../lib/teacherSurveyTarget';
 import { entryLabel } from '../../../lib/entryProvenance';
 import { db } from '../../../lib/db';
-import { projects, students, responses } from '../../../../db/schema';
+import {
+    projects,
+    students,
+    responses,
+    confirmedAssignments,
+} from '../../../../db/schema';
 import { eq } from 'drizzle-orm';
 import { projectAssessments } from '../../../lib/studentReport';
 import {
@@ -21,6 +26,10 @@ const project = await db.query.projects.findFirst({
     where: eq(projects.id, pid),
 });
 if (!project) return Astro.redirect('/admin/dashboard');
+const confirmed = await db.query.confirmedAssignments.findFirst({
+    where: eq(confirmedAssignments.projectId, pid),
+    columns: { id: true },
+});
 const allStudents = await db.query.students.findMany({
     where: eq(students.projectId, pid),
     orderBy: (students, { asc }) => [asc(students.name)],
@@ -125,6 +134,14 @@ const filterUrl = (nextStatus: string) =>
                 </p>
             </div>
             <div class="teacher-toolbar">
+                {confirmed && (
+                    <a
+                        href={`/admin/teams/${pid}/reflection`}
+                        class="teacher-button"
+                    >
+                        Talde-lanaren balorazioa
+                    </a>
+                )}
                 <a
                     href={`/api/admin/export-data?projectId=${pid}`}
                     class="teacher-button"

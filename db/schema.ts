@@ -1,3 +1,4 @@
+import type { ReflectionAssignment } from '../src/lib/reflectionQuestionnaire';
 import type {
     AssessmentValues,
     EntryProvenance,
@@ -217,6 +218,7 @@ export const deletedProjectSources = sqliteTable('deleted_project_sources', {
             restrictionIds: number[];
             draftIds: number[];
             assignmentIds: number[];
+            surveyCollectionIds?: number[];
             reviewIds: number[];
         }>()
         .notNull(),
@@ -693,6 +695,18 @@ export const questionnaireVersions = sqliteTable(
     ],
 );
 export const surveyCollections = sqliteTable('survey_collections', {
+    kind: text('kind')
+        .$type<'preparation' | 'reflection'>()
+        .notNull()
+        .default('preparation'),
+    launchKey: text('launch_key').unique(),
+    assignmentId: integer('assignment_id').references(
+        () => confirmedAssignments.id,
+        { onDelete: 'restrict' },
+    ),
+    assignmentSnapshot: text('assignment_snapshot', {
+        mode: 'json',
+    }).$type<ReflectionAssignment>(),
     id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull(),
     versionId: integer('version_id')
@@ -807,5 +821,37 @@ export const collaborationReports = sqliteTable(
             table.submittedAt,
         ),
         index('collaboration_peer_date').on(table.peerId, table.submittedAt),
+    ],
+);
+
+// Only explicit positive, directed accounts in one activity. Negative/unknown answers stay in the reflection.
+export const activityCollaborations = sqliteTable(
+    'activity_collaborations',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        respondentId: integer('respondent_id')
+            .notNull()
+            .references(() => studentRecords.id, { onDelete: 'restrict' }),
+        peerId: integer('peer_id')
+            .notNull()
+            .references(() => studentRecords.id, { onDelete: 'restrict' }),
+        responseId: integer('response_id')
+            .notNull()
+            .references(() => surveyResponses.id, { onDelete: 'restrict' }),
+        surveyId: integer('survey_id')
+            .notNull()
+            .references(() => surveyCollections.id, { onDelete: 'restrict' }),
+        originProjectId: integer('origin_project_id').notNull(),
+        submittedAt: text('submitted_at').notNull(),
+    },
+    (table) => [
+        unique('activity_collaboration_response_peer').on(
+            table.responseId,
+            table.peerId,
+        ),
+        index('activity_collaboration_student').on(
+            table.respondentId,
+            table.submittedAt,
+        ),
     ],
 );

@@ -1,0 +1,227 @@
+---
+import type { requireSurvey } from '../lib/surveyCollections';
+import type { surveyResponses } from '../../db/schema';
+import { reflectionDistributions } from '../lib/reflections';
+import { teacherSurveyHref } from '../lib/teacherSurveyTarget';
+import { entryLabel } from '../lib/entryProvenance';
+import SurveyResponseView from './SurveyResponseView.astro';
+interface Props {
+    context: Awaited<ReturnType<typeof requireSurvey>>;
+    responses: (typeof surveyResponses.$inferSelect)[];
+    canSubmit: boolean;
+}
+const {
+    context: { survey, audience, version },
+    responses,
+    canSubmit,
+} = Astro.props;
+const snapshot = survey.assignmentSnapshot;
+const anchors =
+    version.questions
+        .find((q) => q.type === 'agreement')
+        ?.options.anchors.map((a) => a.eu) ?? [];
+---
+
+{snapshot && (
+    <section class="space-y-4" aria-label="Taldeen balorazioak">
+        <p class="text-sm text-slate-600">
+            {snapshot.projectName} · {snapshot.revision}. berrikuspena ·{' '}
+            {new Date(snapshot.confirmedAt).toLocaleString('eu-ES')}.
+            Berrikusitako esleipena da; ez du benetako elkarlana frogatzen.
+        </p>
+        {snapshot.teams.map((team) => {
+            const ids = new Set(team.members.map((m) => m.studentId));
+            const answered = responses.filter((r) => ids.has(r.studentId));
+            const requests = answered.filter(
+                (r) => r.answers.teacher_conversation === 'yes',
+            );
+            const absent = answered.filter((r) =>
+                version.questions
+                    .filter((q) => q.type === 'agreement')
+                    .every((q) => r.answers[q.key] === 'did_not_participate'),
+            ).length;
+            const distributions = reflectionDistributions(
+                answered.map((r) => r.answers),
+            );
+            return (
+                <section class="teacher-panel p-4 sm:p-5">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <h2 class="text-base">{team.teamNumber}. taldea</h2>
+                        <p class="text-sm text-slate-600">
+                            {answered.length} / {team.members.length} erantzun ·{' '}
+                            {team.members.length - answered.length} erantzuteko
+                        </p>
+                    </div>
+                    <p class="mt-2 text-xs text-slate-500">
+                        {absent} ikaslek galdera guztietan «Ez dut parte hartu»
+                        adierazi dute.
+                    </p>
+                    {!answered.length && (
+                        <p class="mt-3 text-sm text-slate-500">
+                            Oraindik ez dago iritzirik.
+                        </p>
+                    )}
+                    {requests.length > 0 && (
+                        <p class="mt-3 text-sm font-medium text-teal-800">
+                            Pribatuan hitz egiteko eskaerak:{' '}
+                            {requests
+                                .map(
+                                    (r) =>
+                                        team.members.find(
+                                            (m) => m.studentId === r.studentId,
+                                        )?.studentName,
+                                )
+                                .join(', ')}
+                        </p>
+                    )}
+                    {answered.some(
+                        (r) => r.answers.team_mismatch === 'yes',
+                    ) && (
+                        <p class="mt-3 text-sm text-slate-700">
+                            Benetako lan-antolaketa desberdina izan dela
+                            adierazi dute. Ikusi banakako kontuak.
+                        </p>
+                    )}
+                    {answered.length > 0 && (
+                        <details class="mt-3">
+                            <summary class="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">
+                                Balorazioen banaketa · 1–5 adostasun-eskala
+                            </summary>
+                            <p class="mb-3 text-xs text-slate-500">
+                                1: {anchors[0]} · 2: {anchors[1]} · 3:{' '}
+                                {anchors[2]} · 4: {anchors[3]} · 5: {anchors[4]}
+                                . Ez dira nota akademikoak.
+                            </p>
+                            <div class="space-y-4">
+                                {distributions.map((distribution) => (
+                                    <div class="rounded-lg border border-slate-200 p-3">
+                                        <h3 class="text-sm font-medium text-slate-800">
+                                            {
+                                                version.questions.find(
+                                                    (q) =>
+                                                        q.key ===
+                                                        distribution.key,
+                                                )?.label.eu
+                                            }
+                                        </h3>
+                                        <dl class="mt-3 grid grid-cols-5 gap-2 text-center text-sm">
+                                            {distribution.ratings.map(
+                                                (count, index) => (
+                                                    <div>
+                                                        <dt class="text-xs text-slate-500">
+                                                            {index + 1} / 5
+                                                        </dt>
+                                                        <dd class="mt-1 font-medium text-slate-800">
+                                                            {count}
+                                                        </dd>
+                                                    </div>
+                                                ),
+                                            )}
+                                        </dl>
+                                        <p class="mt-3 text-xs text-slate-500">
+                                            Baliozko erantzunak:{' '}
+                                            {distribution.valid} · Ezin dut
+                                            baloratu:{' '}
+                                            {distribution.cannotAssess} · Ez dut
+                                            parte hartu:{' '}
+                                            {distribution.didNotParticipate} ·
+                                            Erantzunik gabe:{' '}
+                                            {distribution.unknown}
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        </details>
+                    )}
+                    <div class="mt-3 divide-y divide-slate-100 border-t border-slate-100">
+                        {team.members.map((member) => {
+                            const response = answered.find(
+                                (r) => r.studentId === member.studentId,
+                            );
+                            return (
+                                <div
+                                    class="py-3"
+                                    id={`student-${member.studentId}`}
+                                >
+                                    <div class="flex flex-wrap items-center justify-between gap-3">
+                                        <div>
+                                            <a
+                                                class="text-sm font-medium text-slate-800"
+                                                href={`/admin/students/${member.studentId}`}
+                                            >
+                                                {member.studentName}
+                                            </a>
+                                            <p class="mt-1 text-xs text-slate-500">
+                                                {response
+                                                    ? version.questions
+                                                          .filter(
+                                                              (q) =>
+                                                                  q.type ===
+                                                                  'agreement',
+                                                          )
+                                                          .every(
+                                                              (q) =>
+                                                                  response
+                                                                      .answers[
+                                                                      q.key
+                                                                  ] ===
+                                                                  'did_not_participate',
+                                                          )
+                                                        ? 'Osatuta · Ez dut parte hartu (adierazita)'
+                                                        : 'Osatuta'
+                                                    : 'Erantzuteko'}
+                                                {response?.answers
+                                                    .teacher_conversation ===
+                                                    'yes' &&
+                                                    ' · Pribatuan hitz egin nahi du'}
+                                            </p>
+                                        </div>
+                                        {!response && canSubmit && (
+                                            <a
+                                                class="teacher-button"
+                                                href={teacherSurveyHref({
+                                                    kind: 'survey',
+                                                    surveyId: survey.id,
+                                                    studentId: member.studentId,
+                                                })}
+                                            >
+                                                Bete inkesta ikaslearen partez
+                                            </a>
+                                        )}
+                                    </div>
+                                    {response && (
+                                        <details class="mt-2">
+                                            <summary class="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">
+                                                Banakako erantzuna · v
+                                                {version.version} ·{' '}
+                                                {new Date(
+                                                    response.submittedAt,
+                                                ).toLocaleString('eu-ES')}
+                                            </summary>
+                                            <p class="mb-3 text-xs text-slate-500">
+                                                {survey.name} ·{' '}
+                                                {entryLabel(
+                                                    response.entryProvenance,
+                                                )}
+                                            </p>
+                                            <SurveyResponseView
+                                                questions={version.questions}
+                                                answers={response.answers}
+                                                peers={audience.filter(
+                                                    (p) =>
+                                                        ids.has(p.studentId) &&
+                                                        p.studentId !==
+                                                            member.studentId,
+                                                )}
+                                            />
+                                        </details>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            );
+        })}
+    </section>
+)}

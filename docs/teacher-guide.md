@@ -73,3 +73,17 @@ Inkestaren orrian hautatu ikaslearen **Bete inkesta ikaslearen partez** ekintza.
 **Testuingurua** atalean proiektua aukeratu, eta **Mapa iragazi → Taldeen emaitza** kontrolak berretsitako taldeak eta **Gordetako emaitza · v1 / v2** aukerak eskaintzen ditu, daudenean. Algoritmo bakoitzaren azken emaitza erakusten da, hautatutako datara artekoa data-iragazkia badago. Koloreak taldeko kideak alderatzeko dira; emaitza aldatzeak ez du algoritmoa berriz exekutatzen. Berretsitako esleipena lehenesten da; zirriborroak esplizituki hautatu behar dira eta ez dira esleipen-historia edo benetako elkarlan bihurtzen. **Talde-kolorerik gabe** aukerak koloreak kentzen ditu. Jatorrizko v1/v2 taldeak inportatutako zirriborro gisa gordeta daude.
 
 Txostenak egungo matrikula guztiak, jatorrizko inkesta/bertsioa, adierazitako elkarlana eta esleipenak bereizten ditu. **Elkarrekin esleipen-erregistrorik gabe** zerrendak ez du frogatzen kideek inoiz elkarrekin lan egin ez dutenik.
+
+## Proiektu osteko talde-balorazioa
+
+Lana amaitzean, ireki **Talde-lanaren balorazioa** jardueraren talde edo jarraipen orritik. Taldeak berretsita egon behar dira; ez da prestaketa-inkestarik behar. **Balorazioa prestatu** atalean berrikusi gradua/klasea, berretsitako berrikuspena, data, taldeak eta galdera-sorta. Taldeak aldatu badira, hautatu berrikusi nahi duzun aurreko berrikuspena. **Balorazioa hasi** zuk esplizituki sakatu behar duzu; ez da automatikoki irekitzen. Esleipena, audientzia eta galderak finkatuta geratzen dira.
+
+Balorazioa **Inkestak** zerrendan dago. Talde bakoitzaren ikasle-zerrendan erabili **Bete inkesta ikaslearen partez**, eta baieztatu ikaslearen erantzunak sartzen ari zarela. Irakaslearen izena gordetzen da. Balorazioaren osatzeak ez du prestaketa-inkestaren egoera aldatzen. Euskaraz eta ingelesez bete daiteke.
+
+Bost baieztapenak **1–5 adostasun-eskalan** erantzuten dira; ez dira nota akademikoak. «Ezin dut baloratu», «Ez dut parte hartu» eta erantzun gabeko galderak bereizita gordetzen dira. Kide bakoitzari buruz «Bai», «Ez, jarduera honetan ez» edo «Ez nago ziur» adierazi daiteke. Jarduera honetan lanik egin ez izanak ez du esan nahi inoiz elkarrekin lan egin ez dutenik. Esleipenak ez du benetako elkarlana frogatzen. Benetako lan-antolaketa desberdina izan dela ere adierazi daiteke, esleipena aldatu gabe.
+
+Emaitzetan begiratu taldearen erantzun/hautagarri kopurua eta **Balorazioen banaketa**; ikuspegi desberdinak ez dira batezbesteko bakarrean ezkutatzen. Banakako erantzunek izena, data, bertsioa eta sartu duen pertsona erakusten dituzte. **Pribatuan hitz egiteko eskaerak** argi ageri dira, gero hitz egiteko; ez dute jakinarazpen automatikorik bidaltzen. Erantzunak egungo irakasle arduradunek eta masterrek ikusten dituzte, ez taldekideek.
+
+**Balorazioaren aukerak → Balorazioa itxi** aukerak bidalketa berriak eragozten ditu eta emaitzak gordetzen ditu. Gero beste balorazio bat esplizituki has daiteke, aurrekoa ordeztu gabe. Ikaslearen profilean datatutako balorazioaren esteka dago, jarduera/talde testuinguruarekin. **Erantzunak CSV** esportazio pribatua da. Artxibatzeak bidalketak eteten ditu; leheneratzeak ez ditu esteka baliogabetuak berriz aktibatzen. Jarduera behin betiko ezabatzeak balorazioa eta berrikusitako esleipenaren jatorria mantentzen ditu.
+
+Xehetasun teknikoak eta hedapenaren migrazioa: [talde-balorazioak](team-reflections.md).

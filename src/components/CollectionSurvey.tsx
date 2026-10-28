@@ -1,3 +1,4 @@
+import { reflectionCopy } from '../lib/reflectionQuestionnaire';
 import { useRef, useState, type SyntheticEvent } from 'react';
 import { SkillSlider } from './SkillSlider';
 import { MultiSelect } from './MultiSelect';
@@ -41,6 +42,7 @@ export default function CollectionSurvey({
         [error, setError] = useState(''),
         [done, setDone] = useState(false);
     const tr = surveyCopy(lang);
+    const reflection = reflectionCopy(lang);
     async function submit(event: SyntheticEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!formRef.current || saving) return;
@@ -55,13 +57,31 @@ export default function CollectionSurvey({
                     : null;
             else if (question.type === 'preference')
                 answers[question.key] = preferences[question.key];
-            else
+            else if (question.type === 'agreement') {
+                const value = form.get(question.key);
+                answers[question.key] =
+                    value === 'cannot_assess' || value === 'did_not_participate'
+                        ? value
+                        : value
+                          ? Number(value)
+                          : null;
+            } else if (question.type === 'reflection-text')
+                answers[question.key] = String(form.get(question.key) ?? '');
+            else if (question.type === 'reflection-choice') {
+                const value = form.get(question.key);
+                answers[question.key] =
+                    value === 'yes' || value === 'no' ? value : null;
+            } else
                 answers[question.key] = Object.fromEntries(
                     peers
                         .filter((p) => p.id !== studentId)
                         .flatMap((peer) => {
                             const answer = form.get(`collaboration-${peer.id}`);
-                            return answer === 'worked' || answer === 'never'
+                            return answer === 'yes' ||
+                                answer === 'no' ||
+                                answer === 'unsure' ||
+                                answer === 'worked' ||
+                                answer === 'never'
                                 ? [[String(peer.id), answer]]
                                 : [];
                         }),
@@ -77,18 +97,30 @@ export default function CollectionSurvey({
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        token,
-                        target: teacherTarget,
-                        email:
-                            teacherTarget?.kind === 'project'
-                                ? form.get('email')
-                                : undefined,
-                        versionId: trialVersionId,
-                        studentId,
-                        answers,
-                        consent: form.get('consent') === 'on',
-                    }),
+                    body: JSON.stringify(
+                        teacherTarget
+                            ? {
+                                  target: teacherTarget,
+                                  email:
+                                      teacherTarget.kind === 'project'
+                                          ? form.get('email')
+                                          : undefined,
+                                  answers,
+                                  consent: form.get('consent') === 'on',
+                              }
+                            : trialVersionId
+                              ? {
+                                    versionId: trialVersionId,
+                                    studentId,
+                                    answers,
+                                    consent: form.get('consent') === 'on',
+                                }
+                              : {
+                                    token,
+                                    answers,
+                                    consent: form.get('consent') === 'on',
+                                },
+                    ),
                 },
             );
             if (!response.ok) throw new Error('Submission failed');
@@ -146,7 +178,7 @@ export default function CollectionSurvey({
                     event.preventDefault();
             }}
             onSubmit={submit}
-            className="teacher-panel space-y-6 p-4 sm:p-6"
+            className="collection-survey teacher-panel space-y-6 p-4 sm:p-6"
         >
             {teacherTarget?.kind === 'project' && (
                 <label className="teacher-label">
@@ -159,6 +191,11 @@ export default function CollectionSurvey({
                         autoComplete="off"
                     />
                 </label>
+            )}
+            {questions.some((q) => q.type === 'agreement') && (
+                <p className="text-sm leading-relaxed text-slate-600">
+                    {reflection.privacy}
+                </p>
             )}
             {questions.map((question) => (
                 <div key={question.key}>
@@ -210,6 +247,101 @@ export default function CollectionSurvey({
                                       : 'teal'
                             }
                         />
+                    ) : question.type === 'agreement' ? (
+                        <fieldset className="rounded-xl border border-slate-200 p-4">
+                            <legend className="px-1 text-sm font-semibold text-slate-900">
+                                {question.label[lang]}
+                            </legend>
+                            <p className="mb-3 text-xs text-slate-500">
+                                {question.explanation[lang]}
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-5">
+                                {question.options.anchors.map(
+                                    (anchor, index) => (
+                                        <label
+                                            key={index}
+                                            className="flex min-h-11 items-center gap-2 text-sm text-slate-700"
+                                        >
+                                            <input
+                                                type="radio"
+                                                name={question.key}
+                                                value={index + 1}
+                                            />
+                                            <span>
+                                                {index + 1} · {anchor[lang]}
+                                            </span>
+                                        </label>
+                                    ),
+                                )}
+                            </div>
+                            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-2">
+                                {[
+                                    [
+                                        'cannot_assess',
+                                        question.options.cannot_assess[lang],
+                                    ],
+                                    [
+                                        'did_not_participate',
+                                        question.options.did_not_participate[
+                                            lang
+                                        ],
+                                    ],
+                                    ['', question.options.unknown[lang]],
+                                ].map(([value, label]) => (
+                                    <label
+                                        key={value}
+                                        className="flex min-h-11 items-center gap-2 text-sm text-slate-600"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name={question.key}
+                                            value={value}
+                                        />
+                                        <span>{label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                    ) : question.type === 'reflection-text' ? (
+                        <label className="teacher-label">
+                            {question.label[lang]}
+                            <textarea
+                                name={question.key}
+                                maxLength={1500}
+                                rows={3}
+                                aria-describedby={`${question.key}-help`}
+                            />
+                            <span
+                                id={`${question.key}-help`}
+                                className="text-xs font-normal text-slate-500"
+                            >
+                                {question.explanation[lang]}
+                            </span>
+                        </label>
+                    ) : question.type === 'reflection-choice' ? (
+                        <label className="teacher-label">
+                            {question.label[lang]}
+                            <select
+                                name={question.key}
+                                aria-describedby={`${question.key}-help`}
+                            >
+                                <option value="">
+                                    {question.options.unknown[lang]}
+                                </option>
+                                <option value="yes">
+                                    {question.options.yes[lang]}
+                                </option>
+                                <option value="no">
+                                    {question.options.no[lang]}
+                                </option>
+                            </select>
+                            <span
+                                id={`${question.key}-help`}
+                                className="text-xs font-normal text-slate-500"
+                            >
+                                {question.explanation[lang]}
+                            </span>
+                        </label>
                     ) : (
                         <fieldset className="rounded-xl border border-slate-200 p-4">
                             <legend className="px-1 text-sm font-bold text-slate-900">
@@ -232,14 +364,46 @@ export default function CollectionSurvey({
                                                 className="max-w-full"
                                             >
                                                 <option value="">
-                                                    {tr.unasked}
+                                                    {question.type ===
+                                                    'activity-collaboration'
+                                                        ? question.options
+                                                              .unknown[lang]
+                                                        : tr.unasked}
                                                 </option>
-                                                <option value="worked">
-                                                    {tr.worked}
-                                                </option>
-                                                <option value="never">
-                                                    {tr.never}
-                                                </option>
+                                                {question.type ===
+                                                'activity-collaboration' ? (
+                                                    <>
+                                                        <option value="yes">
+                                                            {
+                                                                question.options
+                                                                    .yes[lang]
+                                                            }
+                                                        </option>
+                                                        <option value="no">
+                                                            {
+                                                                question.options
+                                                                    .no[lang]
+                                                            }
+                                                        </option>
+                                                        <option value="unsure">
+                                                            {
+                                                                question.options
+                                                                    .unsure[
+                                                                    lang
+                                                                ]
+                                                            }
+                                                        </option>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <option value="worked">
+                                                            {tr.worked}
+                                                        </option>
+                                                        <option value="never">
+                                                            {tr.never}
+                                                        </option>
+                                                    </>
+                                                )}
                                             </select>
                                         </label>
                                     ))}

@@ -191,6 +191,14 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
                 </div>
             )}
         </header>
+        {confirmed && (
+            <a
+                class="teacher-button mb-5 print:hidden"
+                href={`/admin/teams/${pid}/reflection`}
+            >
+                Talde-lanaren balorazioa
+            </a>
+        )}
         <p
             id="team-feedback"
             role="status"

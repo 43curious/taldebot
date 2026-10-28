@@ -1,0 +1,285 @@
+---
+export const prerender = false;
+import { randomUUID } from 'node:crypto';
+import { and, eq, desc, inArray } from 'drizzle-orm';
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import ClassSelector from '../../../../components/ClassSelector.astro';
+import { db } from '../../../../lib/db';
+import { degrees, surveyCollections } from '../../../../../db/schema';
+import { classFilter, isMaster } from '../../../../lib/access';
+import {
+    reviewReflection,
+    launchReflection,
+} from '../../../../lib/reflections';
+import { reflectionQuestions } from '../../../../lib/reflectionQuestionnaire';
+import { selectClassScope } from '../../../../lib/classSelection';
+import { isArchivedProject } from '../../../../lib/projectLifecycle';
+import { surveyVisibility } from '../../../../lib/surveyCollections';
+import { positiveId, InputError, routeError } from '../../../../lib/input';
+const access = Astro.locals.teacherAccess;
+const id = positiveId.safeParse(Astro.params.projectId);
+if (!id.success) return new Response('Not found', { status: 404 });
+let submitted: FormData | undefined,
+    error = '';
+if (Astro.request.method === 'POST') {
+    try {
+        submitted = await Astro.request.formData();
+        if (submitted.get('confirmed') !== 'on')
+            throw new InputError(
+                'Baieztatu lana amaitu dela eta esleipena berrikusi duzula.',
+            );
+        const surveyId = await launchReflection(db, access, {
+            projectId: id.data,
+            assignmentId: Number(submitted.get('assignmentId')),
+            classId: Number(submitted.get('classId')),
+            launchKey: String(submitted.get('launchKey') || ''),
+        });
+        return Astro.redirect(`/admin/surveys/${surveyId}`);
+    } catch (caught) {
+        error =
+            caught instanceof Error
+                ? caught.message
+                : 'Ezin izan da balorazioa hasi.';
+    }
+}
+let review: Awaited<ReturnType<typeof reviewReflection>>;
+try {
+    review = await reviewReflection(
+        db,
+        access,
+        id.data,
+        submitted
+            ? positiveId.parse(submitted.get('assignmentId'))
+            : Astro.url.searchParams.has('assignment')
+              ? positiveId.parse(Astro.url.searchParams.get('assignment'))
+              : undefined,
+    );
+} catch (caught) {
+    return routeError(caught);
+}
+const [allClasses, allDegrees, collections] = await Promise.all([
+    db.query.classes.findMany({ where: classFilter(review.access) }),
+    db.query.degrees.findMany({
+        where: isMaster(review.access)
+            ? undefined
+            : inArray(degrees.id, [...review.access.degreeIds]),
+    }),
+    db.query.surveyCollections.findMany({
+        where: and(
+            eq(surveyCollections.projectId, id.data),
+            eq(surveyCollections.kind, 'reflection'),
+            surveyVisibility(db, review.access),
+        ),
+        orderBy: desc(surveyCollections.launchedAt),
+    }),
+]);
+const params = new URLSearchParams(Astro.url.searchParams);
+if (submitted) params.set('class', String(submitted.get('classId')));
+if (!params.has('class') && review.project.audienceSnapshot)
+    params.set('class', String(review.project.audienceSnapshot.classId));
+const scope = selectClassScope(
+    allDegrees,
+    allClasses.map((c) => ({ ...c, studentCount: 0 })),
+    params,
+);
+const launchKey = String(submitted?.get('launchKey') || randomUUID());
+const openCollection = collections.find(
+    (collection) =>
+        collection.assignmentId === review.assignment.id &&
+        !collection.closedAt,
+);
+const archived = isArchivedProject(review.project);
+const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
+    (a, b) => a - b,
+);
+---
+
+<AdminLayout title="Talde-lanaren balorazioa">
+    <section class="teacher-page mx-auto max-w-4xl">
+        <a
+            href={`/admin/teams/${id.data}`}
+            class="mb-4 inline-flex min-h-11 items-center text-sm text-slate-500"
+        >
+            ← Jardueraren taldeak
+        </a>
+        <header class="mb-6">
+            <h1>Talde-lanaren balorazioa</h1>
+            <p class="mt-2 text-sm text-slate-500">{review.project.name}</p>
+        </header>
+        {error && (
+            <p role="alert" class="mb-4 text-sm text-red-700">
+                {error}
+            </p>
+        )}
+        {collections.length > 0 && (
+            <div class="teacher-panel mb-6 divide-y divide-slate-100">
+                {collections.map((collection) => (
+                    <a
+                        href={`/admin/surveys/${collection.id}`}
+                        class="flex min-h-11 flex-wrap justify-between gap-2 p-4 text-sm text-teal-700"
+                    >
+                        <span>
+                            {collection.assignmentSnapshot?.revision}.
+                            berrikuspena ·{' '}
+                            {new Date(collection.launchedAt).toLocaleDateString(
+                                'eu-ES',
+                            )}
+                        </span>
+                        <span>
+                            {collection.closedAt
+                                ? 'Itxita · Emaitzak ikusi'
+                                : 'Irekita · Jarraitu'}{' '}
+                            →
+                        </span>
+                    </a>
+                ))}
+            </div>
+        )}
+        <details
+            class="teacher-panel p-4 sm:p-5"
+            open={!collections.length || Boolean(error)}
+        >
+            <summary class="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-800">
+                Balorazioa prestatu
+            </summary>
+            <p class="my-4 text-sm text-slate-600">
+                Lana amaitu ondoren, berrikusi esleipena eta hasi balorazioa
+                esplizituki. Jasotako esleipena berrikusiko da; ez du benetako
+                elkarlana frogatzen. Geroagoko talde- edo zerrenda-aldaketek ez
+                dituzte erantzunak beste talde batera eramango.
+            </p>
+            <ClassSelector
+                degrees={allDegrees}
+                scope={scope}
+                hiddenFields={{ assignment: String(review.assignment.id) }}
+            />
+            <form method="GET" class="mb-5 space-y-3">
+                <input type="hidden" name="degree" value={scope.degree} />
+                <input
+                    type="hidden"
+                    name="class"
+                    value={scope.selectedClass?.id}
+                />
+                <label class="teacher-label">
+                    Berrikusiko den berretsitako esleipena
+                    <select name="assignment">
+                        {review.revisions.map((revision) => (
+                            <option
+                                value={revision.id}
+                                selected={revision.id === review.assignment.id}
+                            >
+                                {revision.revision}. berrikuspena ·{' '}
+                                {new Date(revision.confirmedAt).toLocaleString(
+                                    'eu-ES',
+                                )}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <button class="teacher-button">Esleipena berrikusi</button>
+            </form>
+            <p class="mb-3 text-xs text-slate-500">
+                {review.assignment.revision}. berrikuspena ·{' '}
+                {new Date(review.assignment.confirmedAt).toLocaleString(
+                    'eu-ES',
+                )}{' '}
+                · {review.people.length} ikasle
+            </p>
+            <div class="mb-5 divide-y divide-slate-100">
+                {teamNumbers.map((number) => (
+                    <div class="py-3">
+                        <h2 class="text-sm font-medium">{number}. taldea</h2>
+                        <p class="mt-1 text-sm text-slate-600">
+                            {review.members
+                                .filter((m) => m.teamNumber === number)
+                                .map(
+                                    (m) =>
+                                        review.assignment.inputSnapshot?.inputs.find(
+                                            (p) => p.studentId === m.studentId,
+                                        )?.name ??
+                                        review.people.find(
+                                            (p) => p.id === m.studentId,
+                                        )?.name,
+                                )
+                                .join(', ')}
+                        </p>
+                    </div>
+                ))}
+            </div>
+            <details class="mb-5">
+                <summary class="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">
+                    Galdera-sorta berrikusi · v1 · 3–5 minutu
+                </summary>
+                <ol class="list-decimal space-y-3 pl-5 text-sm text-slate-600">
+                    {reflectionQuestions().map((question) => (
+                        <li>
+                            {question.label.eu}
+                            <p class="mt-1 text-xs text-slate-500">
+                                {question.explanation.eu}
+                            </p>
+                        </li>
+                    ))}
+                </ol>
+                <p class="mt-3 text-xs text-slate-500">
+                    1: Erabat desados · 2: Desados · 3: Ez ados ez desados · 4:
+                    Ados · 5: Erabat ados. Ezin dut baloratu / Ez dut parte
+                    hartu aukerak bereizita gordetzen dira.
+                </p>
+            </details>
+            {archived ? (
+                <p class="text-sm text-slate-600">
+                    Jarduera artxibatuta dago. Gordetako balorazioak irakurgai
+                    daude.
+                </p>
+            ) : openCollection ? (
+                <a
+                    class="teacher-button teacher-button-primary"
+                    href={`/admin/surveys/${openCollection.id}`}
+                >
+                    Balorazioan jarraitu
+                </a>
+            ) : scope.selectedClass ? (
+                <form method="POST" class="space-y-4">
+                    <input
+                        type="hidden"
+                        name="assignmentId"
+                        value={review.assignment.id}
+                    />
+                    <input
+                        type="hidden"
+                        name="classId"
+                        value={scope.selectedClass.id}
+                    />
+                    <input type="hidden" name="launchKey" value={launchKey} />
+                    <label class="flex min-h-11 items-start gap-3 text-sm text-slate-600">
+                        <input
+                            class="mt-1"
+                            type="checkbox"
+                            name="confirmed"
+                            required
+                            checked={submitted?.get('confirmed') === 'on'}
+                        />
+                        <span>
+                            Lana amaitu da eta esleipena, kideak eta
+                            galdera-sorta berrikusi ditut. Balorazioa{' '}
+                            {scope.selectedClass.name} klasearen Inkestak
+                            zerrendan gordeko da.
+                        </span>
+                    </label>
+                    <button class="teacher-button teacher-button-primary">
+                        Balorazioa hasi
+                    </button>
+                    <p class="text-xs text-slate-500">
+                        Esleipen honen balorazio irekiak jarraituko du. Itxi
+                        ondoren, beste hasiera batek datatutako balorazio berria
+                        sortuko du.
+                    </p>
+                </form>
+            ) : (
+                <p class="text-sm text-slate-500">
+                    Sortu edo hautatu klase bat Inkestak zerrendarako.
+                </p>
+            )}
+        </details>
+    </section>
+</AdminLayout>

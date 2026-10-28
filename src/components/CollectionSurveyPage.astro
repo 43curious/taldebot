@@ -1,4 +1,6 @@
 ---
+import ReflectionContext from './ReflectionContext.astro';
+import { reflectionTeam } from '../lib/reflectionQuestionnaire';
 import Layout from '../layouts/Layout.astro';
 import StudentAccess from './StudentAccess.astro';
 import CollectionSurvey from './CollectionSurvey';
@@ -49,10 +51,23 @@ const { token, lang, context } = Astro.props;
                     · v{context.version.version}
                 </p>
             </header>
+            {context.survey.assignmentSnapshot && (
+                <ReflectionContext
+                    snapshot={context.survey.assignmentSnapshot}
+                    studentId={context.person.studentId}
+                    lang={lang}
+                />
+            )}
             <CollectionSurvey
                 client:load
                 questions={context.version.questions}
-                peers={context.audience.map((person) => ({
+                peers={(context.survey.kind === 'reflection'
+                    ? (reflectionTeam(
+                          context.survey.assignmentSnapshot,
+                          context.person.studentId,
+                      )?.members ?? [])
+                    : context.audience
+                ).map((person) => ({
                     id: person.studentId,
                     name: person.studentName,
                 }))}

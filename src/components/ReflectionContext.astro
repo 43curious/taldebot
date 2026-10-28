@@ -1,0 +1,31 @@
+---
+import {
+    reflectionCopy,
+    reflectionTeam,
+    type ReflectionAssignment,
+} from '../lib/reflectionQuestionnaire';
+import type { Language } from '../lib/i18n';
+interface Props {
+    snapshot: ReflectionAssignment;
+    studentId: number;
+    lang: Language;
+}
+const { snapshot, studentId, lang } = Astro.props;
+const team = reflectionTeam(snapshot, studentId);
+---
+
+<aside class="teacher-panel mb-5 p-4 text-sm text-slate-600">
+    <p class="font-medium text-slate-900">
+        {snapshot.projectName} · {lang === 'en' ? 'Team' : 'Taldea'}{' '}
+        {team?.teamNumber}
+    </p>
+    <p class="mt-2">{team?.members.map((m) => m.studentName).join(', ')}</p>
+    <p class="mt-2 text-xs">
+        {lang === 'en' ? 'Confirmed revision' : 'Berretsitako berrikuspena'}{' '}
+        {snapshot.revision} ·{' '}
+        {new Date(snapshot.confirmedAt).toLocaleDateString(
+            lang === 'en' ? 'en-GB' : 'eu-ES',
+        )}
+    </p>
+    <p class="mt-2 text-xs">{reflectionCopy(lang).context}</p>
+</aside>

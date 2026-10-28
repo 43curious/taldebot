@@ -60,6 +60,7 @@ const [allDegrees, allClasses, versions, projectOptions] = await Promise.all([
             questionnaireId: questionnaires.id,
             name: questionnaires.name,
             version: questionnaireVersions.version,
+            questions: questionnaireVersions.questions,
         })
         .from(questionnaireVersions)
         .innerJoin(
@@ -115,7 +116,10 @@ const [participants, completed] = await Promise.all([
 ]);
 const latest = [
     ...new Map(
-        [...versions].reverse().map((v) => [v.questionnaireId, v]),
+        [...versions]
+            .filter((v) => !v.questions.some((q) => q.type === 'agreement'))
+            .reverse()
+            .map((v) => [v.questionnaireId, v]),
     ).values(),
 ];
 const value = (key: string, fallback = '') =>
@@ -330,6 +334,8 @@ const value = (key: string, fallback = '') =>
                     <div>
                         <h2 class="text-sm text-slate-900">{survey.name}</h2>
                         <p class="mt-1 text-xs text-slate-500">
+                            {survey.kind === 'reflection' &&
+                                'Proiektu osteko balorazioa · '}
                             {survey.className} · {survey.academicPeriod} ·{' '}
                             {survey.closedAt ? 'Itxita' : 'Irekita'}
                         </p>

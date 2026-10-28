@@ -1,5 +1,6 @@
 ---
 export const prerender = false;
+import ReflectionContext from '../../components/ReflectionContext.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import CollectionSurvey from '../../components/CollectionSurvey';
 import { db } from '../../lib/db';
@@ -88,6 +89,14 @@ const back = parsed.success
                         </a>
                     </nav>
                 </header>
+                {'reflectionAssignment' in context &&
+                    context.reflectionAssignment && (
+                        <ReflectionContext
+                            snapshot={context.reflectionAssignment}
+                            studentId={context.studentId}
+                            lang={lang}
+                        />
+                    )}
                 <CollectionSurvey
                     client:load
                     questions={context.questions}

@@ -77,7 +77,7 @@ it('initializes every table, preserves existing rows and v2 labels, and records 
         ).toMatchObject([{ algorithm_version: 'v2', justification: 'keep' }]);
         expect(
             (await client.execute('SELECT * FROM __drizzle_migrations')).rows,
-        ).toHaveLength(8);
+        ).toHaveLength(9);
         expect(
             (await client.execute('PRAGMA foreign_key_check')).rows,
         ).toHaveLength(0);
@@ -285,6 +285,75 @@ it('upgrades shared locations conservatively and preserves teacher clears on mig
         expect((await client.execute('PRAGMA foreign_key_check')).rows).toEqual(
             [],
         );
+    } finally {
+        client.close();
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+it('upgrades existing survey collections to preparation without changing their frozen answers', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'taldebot-reflection-migration-'));
+    const client = createClient({ url: `file:${join(dir, 'test.db')}` });
+    try {
+        const migrations = readMigrationFiles({
+            migrationsFolder: fileURLToPath(
+                new URL('../db/migrations', import.meta.url),
+            ),
+        });
+        await client.execute(
+            'CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC)',
+        );
+        for (const migration of migrations.slice(0, 8)) {
+            for (const statement of migration.sql)
+                await client.execute(statement);
+            await client.execute({
+                sql: 'INSERT INTO __drizzle_migrations(hash,created_at) VALUES (?,?)',
+                args: [migration.hash, migration.folderMillis],
+            });
+        }
+        await client.execute(
+            "INSERT INTO student_records(id,name) VALUES (1,'Ane')",
+        );
+        await client.execute(
+            "INSERT INTO questionnaires(id,name,created_at) VALUES (1,'Preparation','2026-01-01')",
+        );
+        await client.execute(
+            "INSERT INTO questionnaire_versions(id,questionnaire_id,version,questions,created_at) VALUES (1,1,1,'[]','2026-01-01')",
+        );
+        await client.execute(
+            "INSERT INTO survey_collections(id,name,version_id,class_name,collection_year,group_ids,academic_period,launched_at) VALUES (1,'Before reflection',1,'Class',2,'[]','2025-2026','2026-01-02')",
+        );
+        await client.execute(
+            'INSERT INTO survey_responses(survey_id,student_id,version_id,answers,submitted_at,entry_provenance) VALUES (1,1,1,\'{"narrative_writing":8}\',\'2026-01-03\',\'{"kind":"student"}\')',
+        );
+        const before = (await client.execute('SELECT * FROM survey_responses'))
+            .rows;
+        await migrateDatabase(client);
+        await migrateDatabase(client);
+        expect(
+            (await client.execute('SELECT * FROM survey_responses')).rows,
+        ).toEqual(before);
+        expect(
+            (
+                await client.execute(
+                    'SELECT kind,assignment_id,assignment_snapshot,launch_key FROM survey_collections',
+                )
+            ).rows,
+        ).toEqual([
+            {
+                kind: 'preparation',
+                assignment_id: null,
+                assignment_snapshot: null,
+                launch_key: null,
+            },
+        ]);
+        expect(
+            (await client.execute('SELECT * FROM activity_collaborations'))
+                .rows,
+        ).toHaveLength(0);
+        expect(
+            (await client.execute('PRAGMA foreign_key_check')).rows,
+        ).toHaveLength(0);
     } finally {
         client.close();
         await rm(dir, { recursive: true, force: true });

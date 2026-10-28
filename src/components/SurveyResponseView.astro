@@ -31,6 +31,36 @@ const name = (id: number) =>
                         ) : (
                             'Hautaketa hutsa'
                         )
+                    ) : question.type === 'agreement' ? (
+                        typeof answer === 'number' ? (
+                            `${answer} / 5 · ${question.options.anchors[answer - 1].eu}`
+                        ) : answer === 'cannot_assess' ? (
+                            question.options.cannot_assess.eu
+                        ) : answer === 'did_not_participate' ? (
+                            question.options.did_not_participate.eu
+                        ) : (
+                            question.options.unknown.eu
+                        )
+                    ) : question.type === 'reflection-text' ? (
+                        <span class="whitespace-pre-wrap break-words">
+                            {typeof answer === 'string' && answer
+                                ? answer
+                                : 'Erantzunik gabe'}
+                        </span>
+                    ) : question.type === 'reflection-choice' ? (
+                        <span
+                            class:list={{
+                                'font-semibold text-teal-800':
+                                    question.key === 'teacher_conversation' &&
+                                    answer === 'yes',
+                            }}
+                        >
+                            {answer === 'yes'
+                                ? question.options.yes.eu
+                                : answer === 'no'
+                                  ? question.options.no.eu
+                                  : question.options.unknown.eu}
+                        </span>
                     ) : answer &&
                       typeof answer === 'object' &&
                       !Array.isArray(answer) ? (
@@ -38,12 +68,25 @@ const name = (id: number) =>
                             {peers.map((peer) => (
                                 <li>
                                     {peer.studentName} ·{' '}
-                                    {answer[String(peer.studentId)] === 'worked'
-                                        ? 'Elkarrekin lan egin dugu'
+                                    {question.type === 'activity-collaboration'
+                                        ? answer[String(peer.studentId)] ===
+                                          'yes'
+                                            ? question.options.yes.eu
+                                            : answer[String(peer.studentId)] ===
+                                                'no'
+                                              ? question.options.no.eu
+                                              : answer[
+                                                      String(peer.studentId)
+                                                  ] === 'unsure'
+                                                ? question.options.unsure.eu
+                                                : question.options.unknown.eu
                                         : answer[String(peer.studentId)] ===
-                                            'never'
-                                          ? 'Inoiz ez dugu elkarrekin lan egin'
-                                          : 'Erantzunik gabe'}
+                                            'worked'
+                                          ? 'Elkarrekin lan egin dugu'
+                                          : answer[String(peer.studentId)] ===
+                                              'never'
+                                            ? 'Inoiz ez dugu elkarrekin lan egin'
+                                            : 'Erantzunik gabe'}
                                 </li>
                             ))}
                         </ul>

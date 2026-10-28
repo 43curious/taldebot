@@ -8,12 +8,14 @@ import {
 import { submitTeacherSurvey } from '../../../lib/teacherSurvey';
 import { routeError } from '../../../lib/input';
 
-const input = z.object({
-    target: teacherSurveyTarget,
-    answers: z.unknown(),
-    consent: z.boolean(),
-    email: z.string().optional(),
-});
+const input = z
+    .object({
+        target: teacherSurveyTarget,
+        answers: z.unknown(),
+        consent: z.boolean(),
+        email: z.string().optional(),
+    })
+    .strict();
 export const POST: APIRoute = async ({ request, locals }) => {
     try {
         const data = input.parse(await request.json());

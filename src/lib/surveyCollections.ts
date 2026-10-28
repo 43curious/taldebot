@@ -1,3 +1,4 @@
+import { reflectionTeam } from './reflectionQuestionnaire';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, inArray, isNull, notInArray, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -8,6 +9,7 @@ import {
     surveyParticipants,
     surveyResponses,
     collaborationReports,
+    activityCollaborations,
     classMembers,
     classes,
     classGroups,
@@ -63,6 +65,14 @@ export async function saveQuestionnaire(
     id?: number,
 ) {
     const input = questionnaireSchema.parse(data);
+    if (
+        input.questions.some(
+            (q) => !['skill', 'preference', 'collaboration'].includes(q.type),
+        )
+    )
+        throw new InputError(
+            'Balorazioak jardueraren berretsitako esleipenetik hasi behar dira.',
+        );
     return db.transaction(async (tx) => {
         const current = await teachingAccess(tx, access.actor);
         const now = new Date().toISOString();
@@ -208,6 +218,7 @@ export async function requireSurvey(
     access: TeacherAccess,
     id: number,
 ) {
+    access = (await currentTeacher(store, access.actor)).access;
     const survey = await store.query.surveyCollections.findFirst({
         where: eq(surveyCollections.id, id),
     });
@@ -293,6 +304,15 @@ export async function launchSurvey(
         if (!version) throw new InputError('Aukeratu galdera-sorta.', 404);
         await requireQuestionnaire(tx, current, version.questionnaireId);
         if (
+            version.questions.some(
+                (q) =>
+                    !['skill', 'preference', 'collaboration'].includes(q.type),
+            )
+        )
+            throw new InputError(
+                'Balorazioak jardueraren berretsitako esleipenetik hasi behar dira.',
+            );
+        if (
             !input.projectId &&
             version.questions.some((q) => q.key === 'soft_motivation')
         )
@@ -362,6 +382,11 @@ export async function addSurveyParticipants(
         const current = await teachingAccess(tx, access.actor);
         const { survey } = await requireSurvey(tx, current, id);
         await requireOpenSurvey(tx, survey);
+        if (survey.kind === 'reflection')
+            throw new InputError(
+                'Balorazioaren audientzia finkatuta dago.',
+                409,
+            );
         if (!survey.classId)
             throw new InputError('Klasea ez dago erabilgarri.', 410);
         const audience = await currentSurveyAudience(tx, current, {
@@ -500,7 +525,7 @@ export async function surveyRequestContext(store: DataSession, token: string) {
         where: eq(users.id, request.issuedBy),
     });
     if (!issuer) throw new InputError('Esteka ez dago erabilgarri.', 410);
-    const access = await teachingAccess(store, issuer);
+    const access = (await currentTeacher(store, issuer)).access;
     const context = await requireSurvey(store, access, request.surveyId);
     await requireOpenSurvey(store, context.survey);
     const person = context.audience.find(
@@ -547,8 +572,32 @@ export function validateSurveyAnswers(
                 throw new InputError('Hautatutako kideak ez dira baliodunak.');
             choices.push(...ids);
             answers[question.key] = ids;
+        } else if (question.type === 'agreement') {
+            answers[question.key] = z
+                .union([
+                    z.number().int().min(1).max(5),
+                    z.enum(['cannot_assess', 'did_not_participate']),
+                ])
+                .nullable()
+                .parse(value ?? null);
+        } else if (question.type === 'reflection-text') {
+            answers[question.key] = z
+                .string()
+                .trim()
+                .max(1500)
+                .parse(value ?? '');
+        } else if (question.type === 'reflection-choice') {
+            answers[question.key] = z
+                .enum(['yes', 'no'])
+                .nullable()
+                .parse(value ?? null);
         } else {
-            const reports = z.record(z.enum(['worked', 'never'])).parse(value);
+            const reports =
+                question.type === 'activity-collaboration'
+                    ? z
+                          .record(z.enum(['yes', 'no', 'unsure']))
+                          .parse(value ?? {})
+                    : z.record(z.enum(['worked', 'never'])).parse(value);
             if (
                 Object.keys(reports).some(
                     (key) =>
@@ -619,7 +668,12 @@ export async function submitCollectionSurvey(
             version.questions,
             input,
             person.studentId,
-            audience.map((p) => p.studentId),
+            survey.kind === 'reflection'
+                ? (reflectionTeam(
+                      survey.assignmentSnapshot,
+                      person.studentId,
+                  )?.members.map((p) => p.studentId) ?? [])
+                : audience.map((p) => p.studentId),
         );
         if (request) await consumeRequest(tx, request.id);
         const now = new Date().toISOString();
@@ -635,6 +689,30 @@ export async function submitCollectionSurvey(
                 submittedAt: now,
             })
             .returning();
+        if (survey.kind === 'reflection') {
+            if (!survey.assignmentSnapshot || survey.originProjectId === null)
+                throw new InputError('Balorazioaren esleipena falta da.', 409);
+            const collaboration = answers.activity_collaboration;
+            if (
+                collaboration &&
+                typeof collaboration === 'object' &&
+                !Array.isArray(collaboration)
+            ) {
+                const evidence = Object.entries(collaboration)
+                    .filter(([, answer]) => answer === 'yes')
+                    .map(([peerId]) => ({
+                        respondentId: person.studentId,
+                        peerId: Number(peerId),
+                        responseId: response.id,
+                        surveyId: survey.id,
+                        originProjectId: survey.originProjectId!,
+                        submittedAt: now,
+                    }));
+                if (evidence.length)
+                    await tx.insert(activityCollaborations).values(evidence);
+            }
+            return response.id;
+        }
         const assessment = emptyAssessment(),
             preferences = {
                 comfort: [],
@@ -692,7 +770,7 @@ export async function submitCollectionSurvey(
                 ([peerId, answer]) => ({
                     respondentId: person.studentId,
                     peerId: Number(peerId),
-                    answer,
+                    answer: z.enum(['worked', 'never']).parse(answer),
                     responseId: response.id,
                     surveyId: survey.id,
                     surveyName: survey.name,

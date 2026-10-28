@@ -1,3 +1,4 @@
+import { reflectionTeam } from './reflectionQuestionnaire';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import {
     enrollments,
@@ -57,12 +58,19 @@ export async function teacherSurveyContext(
             studentId: context.person.studentId,
             studentName: context.person.studentName,
             questions: context.version.questions,
-            peers: context.audience.map((p) => ({
+            peers: (context.survey.kind === 'reflection'
+                ? (reflectionTeam(
+                      context.survey.assignmentSnapshot,
+                      context.person.studentId,
+                  )?.members ?? [])
+                : context.audience
+            ).map((p) => ({
                 id: p.studentId,
                 name: p.studentName,
             })),
             description: `${context.survey.className} · ${context.survey.academicPeriod} · v${context.version.version}`,
             entry: context.entry,
+            reflectionAssignment: context.survey.assignmentSnapshot,
             email: undefined,
             initialPreferences: undefined,
         };

@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { db } from '../../../lib/db';
 import { routeError } from '../../../lib/input';
 import { submitCollectionSurvey } from '../../../lib/surveyCollections';
-const schema = z.object({
-    token: z.string(),
-    answers: z.unknown(),
-    consent: z.boolean(),
-});
+const schema = z
+    .object({
+        token: z.string(),
+        answers: z.unknown(),
+        consent: z.boolean(),
+    })
+    .strict();
 export const POST: APIRoute = async ({ request }) => {
     try {
         const data = schema.parse(await request.json());

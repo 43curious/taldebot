@@ -1,0 +1,667 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import Papa from 'papaparse';
+import * as schema from '../../../db/schema';
+import { testDatabase } from './testDatabase';
+import { teachingAccess } from '../access';
+import { createProject } from '../projectOperations';
+import {
+    createManualDraft,
+    generateDraft,
+    confirmDraft,
+    confirmedPairHistory,
+} from '../formation';
+import { projectSchema } from '../input';
+import { standardQuestions } from '../questionnaires';
+import {
+    launchReflection,
+    reviewReflection,
+    reflectionDistributions,
+    studentReflections,
+} from '../reflections';
+import {
+    reflectionQuestions,
+    reflectionTeam,
+} from '../reflectionQuestionnaire';
+import {
+    validateSurveyAnswers,
+    requireSurvey,
+    submitCollectionSurvey,
+    addSurveyParticipants,
+    closeSurvey,
+    inviteSurvey,
+    surveyRequestContext,
+    launchSurvey,
+    saveQuestionnaire,
+} from '../surveyCollections';
+import { teacherSurveyContext, submitTeacherSurvey } from '../teacherSurvey';
+import {
+    archiveProject,
+    restoreProject,
+    deleteProject,
+} from '../projectLifecycle';
+import { surveyExportRows } from '../surveyExport';
+
+let f: Awaited<ReturnType<typeof testDatabase>>;
+beforeEach(async () => {
+    f = await testDatabase();
+});
+afterEach(async () => {
+    await f.close();
+});
+async function setup() {
+    const { db } = f;
+    const [master, teacher, other] = await db
+        .insert(schema.users)
+        .values([
+            { username: 'master', role: 'master', hashedPassword: 'unused' },
+            {
+                username: 'teacher',
+                fullName: 'Irakaslea',
+                role: 'admin',
+                hashedPassword: 'unused',
+            },
+            { username: 'other', role: 'admin', hashedPassword: 'unused' },
+        ])
+        .returning();
+    const [group] = await db
+        .insert(schema.classes)
+        .values({ name: '2. maila', year: 2 })
+        .returning();
+    const people = await db
+        .insert(schema.studentRecords)
+        .values(
+            ['Ane', 'Iker', 'Leire', 'Miren', 'Jon', 'Maialen'].map((name) => ({
+                name,
+            })),
+        )
+        .returning();
+    await db.insert(schema.enrollments).values(
+        people.map((p) => ({
+            studentId: p.id,
+            classId: group.id,
+            className: group.name,
+            year: 2,
+            academicPeriod: '2026-2027',
+            source: 'test',
+        })),
+    );
+    await db
+        .insert(schema.teacherResponsibilities)
+        .values({ userId: teacher.id, classId: group.id });
+    const masterAccess = await teachingAccess(db, master);
+    const project = await createProject(
+        db,
+        projectSchema.parse({
+            name: 'Dokumentala',
+            projectType: 'balanced',
+            numTeams: 2,
+            academicPeriod: '2026-2027',
+            adminEmail: 'teacher@example.com',
+            studentsJson: JSON.stringify(
+                people.map((p) => ({ name: p.name, studentRecordId: p.id })),
+            ),
+        }),
+        masterAccess,
+    );
+    const access = await teachingAccess(db, teacher);
+    const allocation = [
+        {
+            teamNumber: 1,
+            studentIds: people.slice(0, 3).map((p) => p.id),
+            justification: '',
+        },
+        {
+            teamNumber: 2,
+            studentIds: people.slice(3).map((p) => p.id),
+            justification: '',
+        },
+    ];
+    const draft = await createManualDraft(
+        db,
+        access,
+        project.id,
+        'v2',
+        2,
+        allocation,
+    );
+    const confirm = () => confirmDraft(db, access, project.id, draft.id);
+    return {
+        db,
+        master,
+        teacher,
+        other,
+        masterAccess,
+        access,
+        group,
+        people,
+        project,
+        draft,
+        confirm,
+        allocation,
+    };
+}
+const answers = (extra: Record<string, unknown> = {}) => ({
+    team_overall: 5,
+    team_workload: 2,
+    team_communication: 'cannot_assess',
+    team_decisions: 'did_not_participate',
+    team_participation: null,
+    activity_collaboration: {},
+    team_mismatch: null,
+    team_mismatch_note: '',
+    team_learning: '',
+    team_contribution: '',
+    teacher_conversation: null,
+    ...extra,
+});
+async function launched(s: Awaited<ReturnType<typeof setup>>) {
+    const assignment = await s.confirm();
+    const input = {
+        projectId: s.project.id,
+        assignmentId: assignment.id,
+        classId: s.group.id,
+        launchKey: randomUUID(),
+    };
+    const id = await launchReflection(s.db, s.access, input);
+    return { id, input, assignment };
+}
+
+it('validates agreement, activity-scoped peers, optional text and explicit unknowns without lifetime semantics', () => {
+    const questions = reflectionQuestions();
+    const valid = validateSurveyAnswers(
+        questions,
+        answers({
+            activity_collaboration: { 2: 'no', 3: 'unsure' },
+            teacher_conversation: 'no',
+        }),
+        1,
+        [1, 2, 3],
+    );
+    expect(valid).toMatchObject({
+        team_communication: 'cannot_assess',
+        team_decisions: 'did_not_participate',
+        team_participation: null,
+        teacher_conversation: 'no',
+        activity_collaboration: { 2: 'no', 3: 'unsure' },
+    });
+    expect(
+        validateSurveyAnswers(questions, {}, 1, [2]).team_overall,
+    ).toBeNull();
+    for (const value of [0, 6, 2.5, '5', 'worked', true])
+        expect(() =>
+            validateSurveyAnswers(
+                questions,
+                answers({ team_overall: value }),
+                1,
+                [2],
+            ),
+        ).toThrow();
+    for (const activity_collaboration of [
+        { 1: 'yes' },
+        { 999: 'yes' },
+        { 2: 'never' },
+        { '02': 'yes' },
+    ])
+        expect(() =>
+            validateSurveyAnswers(
+                questions,
+                answers({ activity_collaboration }),
+                1,
+                [1, 2],
+            ),
+        ).toThrow();
+    expect(() =>
+        validateSurveyAnswers(
+            questions,
+            answers({ team_learning: 'x'.repeat(1501) }),
+            1,
+            [2],
+        ),
+    ).toThrow();
+    expect(() =>
+        validateSurveyAnswers(
+            questions,
+            answers({ teacher_conversation: true }),
+            1,
+            [2],
+        ),
+    ).toThrow();
+    expect(() =>
+        validateSurveyAnswers(
+            questions,
+            answers({ narrative_writing: 10 }),
+            1,
+            [2],
+        ),
+    ).toThrow();
+});
+it.each(['manual', 'random', 'location', 'survey'] as const)(
+    'launches only explicitly confirmed %s teams without preparation responses',
+    async (method) => {
+        const s = await setup();
+        await expect(
+            reviewReflection(s.db, s.access, s.project.id),
+        ).rejects.toMatchObject({ status: 409 });
+        expect(await s.db.query.surveyCollections.findMany()).toHaveLength(0);
+        const draft =
+            method === 'manual'
+                ? s.draft
+                : await generateDraft(s.db, s.access, s.project.id, 'v2', {
+                      method,
+                  });
+        const assignment = await confirmDraft(
+            s.db,
+            s.access,
+            s.project.id,
+            draft.id,
+        );
+        expect(await s.db.query.surveyCollections.findMany()).toHaveLength(0);
+        await s.db
+            .update(schema.projects)
+            .set({ status: 'active' })
+            .where(eq(schema.projects.id, s.project.id));
+        const input = {
+            projectId: s.project.id,
+            assignmentId: assignment.id,
+            classId: s.group.id,
+            launchKey: randomUUID(),
+        };
+        const id = await launchReflection(s.db, s.access, input);
+        expect(await launchReflection(s.db, s.access, input)).toBe(id);
+        await expect(
+            launchReflection(s.db, s.access, {
+                ...input,
+                launchKey: randomUUID(),
+            }),
+        ).rejects.toMatchObject({ status: 409 });
+        const context = await requireSurvey(s.db, s.access, id);
+        expect(context.survey.kind).toBe('reflection');
+        expect(context.audience).toHaveLength(s.people.length);
+        expect(context.survey.assignmentSnapshot?.revision).toBe(1);
+        expect(context.version.questions).toEqual(reflectionQuestions());
+        expect(await s.db.query.responses.findMany()).toHaveLength(0);
+        expect(
+            (await s.db.query.students.findMany()).every(
+                (p) => !p.hasCompleted,
+            ),
+        ).toBe(true);
+        await expect(
+            launchSurvey(s.db, s.access, {
+                name: 'Bypass',
+                classId: s.group.id,
+                versionId: context.version.id,
+            }),
+        ).rejects.toThrow();
+        await expect(
+            saveQuestionnaire(s.db, s.access, {
+                name: 'Bypass',
+                questions: reflectionQuestions(),
+            }),
+        ).rejects.toThrow();
+    },
+);
+it('freezes the selected revision, names, membership, audience and wording across later edits', async () => {
+    const s = await setup();
+    const { id, assignment } = await launched(s);
+    const before = await requireSurvey(s.db, s.access, id);
+    const allocation = [
+        {
+            ...s.allocation[0],
+            studentIds: [s.people[0].id, s.people[3].id, s.people[4].id],
+        },
+        {
+            ...s.allocation[1],
+            studentIds: [s.people[1].id, s.people[2].id, s.people[5].id],
+        },
+    ];
+    const revised = await createManualDraft(
+        s.db,
+        s.access,
+        s.project.id,
+        'v2',
+        2,
+        allocation,
+    );
+    await confirmDraft(s.db, s.access, s.project.id, revised.id);
+    await s.db
+        .update(schema.studentRecords)
+        .set({ name: 'Changed name' })
+        .where(eq(schema.studentRecords.id, s.people[0].id));
+    await s.db
+        .update(schema.students)
+        .set({ isExcluded: true })
+        .where(eq(schema.students.studentRecordId, s.people[1].id));
+    await s.db
+        .update(schema.classes)
+        .set({ name: 'Changed class', year: 3 })
+        .where(eq(schema.classes.id, s.group.id));
+    await expect(
+        addSurveyParticipants(s.db, s.access, id, [s.people[0].id]),
+    ).rejects.toMatchObject({ status: 409 });
+    const after = await requireSurvey(s.db, s.access, id);
+    expect(after).toEqual(before);
+    const context = await teacherSurveyContext(s.db, s.access, {
+        kind: 'survey',
+        surveyId: id,
+        studentId: s.people[0].id,
+    });
+    expect(context.peers.map((p) => p.id)).toEqual(s.allocation[0].studentIds);
+    await closeSurvey(s.db, s.access, id);
+    const followup = await launchReflection(s.db, s.access, {
+        projectId: s.project.id,
+        assignmentId: assignment.id,
+        classId: s.group.id,
+        launchKey: randomUUID(),
+    });
+    expect(followup).not.toBe(id);
+    expect(
+        (await requireSurvey(s.db, s.access, followup)).survey
+            .assignmentSnapshot?.revision,
+    ).toBe(1);
+});
+it('keeps completion local, saves positive directed evidence atomically, and rejects invalid peers and duplicate entry', async () => {
+    const s = await setup();
+    const { id } = await launched(s);
+    const target = {
+        kind: 'survey' as const,
+        surveyId: id,
+        studentId: s.people[0].id,
+    };
+    const oldCounts = await confirmedPairHistory(
+        s.db,
+        s.people.map((p) => p.id),
+    );
+    await expect(
+        submitTeacherSurvey(s.db, s.access, target, answers(), false),
+    ).rejects.toThrow();
+    // A real audience member in another team is still an invalid collaboration target.
+    await expect(
+        submitTeacherSurvey(
+            s.db,
+            s.access,
+            target,
+            answers({ activity_collaboration: { [s.people[3].id]: 'yes' } }),
+            true,
+        ),
+    ).rejects.toThrow();
+    expect(await s.db.query.surveyResponses.findMany()).toHaveLength(0);
+    const data = answers({
+        activity_collaboration: {
+            [s.people[1].id]: 'yes',
+            [s.people[2].id]: 'no',
+        },
+        teacher_conversation: 'yes',
+        team_mismatch: 'yes',
+    });
+    await submitTeacherSurvey(s.db, s.access, target, data, true);
+    const response = (await s.db.query.surveyResponses.findMany())[0];
+    expect(response.entryProvenance).toEqual({
+        kind: 'teacher',
+        teacherId: s.teacher.id,
+        teacherName: 'Irakaslea',
+    });
+    expect(response.answers).toEqual(data);
+    expect(await s.db.query.activityCollaborations.findMany()).toMatchObject([
+        {
+            respondentId: s.people[0].id,
+            peerId: s.people[1].id,
+            originProjectId: s.project.id,
+            responseId: response.id,
+        },
+    ]);
+    expect(await s.db.query.collaborationReports.findMany()).toHaveLength(0);
+    expect(await s.db.query.assessments.findMany()).toHaveLength(0);
+    expect(await s.db.query.preferenceSubmissions.findMany()).toHaveLength(0);
+    expect(await s.db.query.updateRequests.findMany()).toHaveLength(0);
+    expect(
+        (await s.db.query.students.findMany()).every((p) => !p.hasCompleted),
+    ).toBe(true);
+    expect(
+        await confirmedPairHistory(
+            s.db,
+            s.people.map((p) => p.id),
+        ),
+    ).toEqual(oldCounts);
+    expect(
+        await studentReflections(s.db, s.access, s.people[0].id),
+    ).toHaveLength(1);
+    await expect(
+        submitTeacherSurvey(s.db, s.access, target, data, true),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await s.db.query.surveyResponses.findMany()).toHaveLength(1);
+    expect(await s.db.query.activityCollaborations.findMany()).toHaveLength(1);
+});
+it('preserves an existing preparation response and rolls back token consumption when evidence cannot be saved', async () => {
+    const s = await setup();
+    const participant = await s.db.query.students.findFirst({
+        where: eq(schema.students.studentRecordId, s.people[0].id),
+    });
+    const preparation = Object.fromEntries(
+        standardQuestions()
+            .filter((q) => q.type !== 'collaboration')
+            .map((q) => [q.key, q.type === 'skill' ? 7 : []]),
+    );
+    await submitTeacherSurvey(
+        s.db,
+        s.access,
+        {
+            kind: 'project',
+            projectId: s.project.id,
+            participantId: participant!.id,
+        },
+        preparation,
+        true,
+        'ane@example.com',
+    );
+    const before = {
+        responses: await s.db.query.responses.findMany(),
+        assessments: await s.db.query.assessments.findMany(),
+        preferences: await s.db.query.preferenceSubmissions.findMany(),
+        participants: await s.db.query.students.findMany(),
+    };
+    const { id } = await launched(s);
+    const [invite] = await inviteSurvey(s.db, s.access, id, s.people[0].id);
+    await f.client.execute(
+        "CREATE TRIGGER reject_test_evidence BEFORE INSERT ON activity_collaborations BEGIN SELECT RAISE(ABORT, 'Synthetic evidence failure'); END",
+    );
+    const data = answers({
+        activity_collaboration: { [s.people[1].id]: 'yes' },
+    });
+    await expect(
+        submitCollectionSurvey(s.db, invite.token, data, true),
+    ).rejects.toThrow();
+    expect(await s.db.query.surveyResponses.findMany()).toHaveLength(0);
+    expect(
+        (await s.db.query.updateRequests.findFirst())?.consumedAt,
+    ).toBeNull();
+    await f.client.execute('DROP TRIGGER reject_test_evidence');
+    await submitCollectionSurvey(s.db, invite.token, data, true);
+    expect(await s.db.query.responses.findMany()).toEqual(before.responses);
+    expect(await s.db.query.assessments.findMany()).toEqual(before.assessments);
+    expect(await s.db.query.preferenceSubmissions.findMany()).toEqual(
+        before.preferences,
+    );
+    expect(await s.db.query.students.findMany()).toEqual(before.participants);
+    expect(await s.db.query.activityCollaborations.findMany()).toHaveLength(1);
+});
+it('rechecks current accounts and responsibility for reading, entry, tokens and launch', async () => {
+    const s = await setup();
+    const { id, input } = await launched(s);
+    const target = {
+        kind: 'survey' as const,
+        surveyId: id,
+        studentId: s.people[0].id,
+    };
+    const [invite] = await inviteSurvey(s.db, s.access, id, target.studentId);
+    const [otherProject] = await s.db
+        .insert(schema.projects)
+        .values({
+            name: 'Other activity',
+            projectType: 'balanced',
+            ownerId: s.teacher.id,
+        })
+        .returning();
+    await expect(
+        launchReflection(s.db, s.access, {
+            ...input,
+            projectId: otherProject.id,
+            launchKey: randomUUID(),
+        }),
+    ).rejects.toMatchObject({ status: 409 });
+    const outsider = await teachingAccess(s.db, s.other);
+    await expect(requireSurvey(s.db, outsider, id)).rejects.toMatchObject({
+        status: 403,
+    });
+    await expect(
+        submitTeacherSurvey(s.db, outsider, target, answers(), true),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+        launchReflection(s.db, outsider, { ...input, launchKey: randomUUID() }),
+    ).rejects.toMatchObject({ status: 403 });
+    await s.db
+        .delete(schema.teacherResponsibilities)
+        .where(eq(schema.teacherResponsibilities.userId, s.teacher.id));
+    await expect(requireSurvey(s.db, s.access, id)).rejects.toMatchObject({
+        status: 403,
+    });
+    await expect(
+        submitTeacherSurvey(s.db, s.access, target, answers(), true),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+        submitCollectionSurvey(s.db, invite.token, answers(), true),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(await s.db.query.surveyResponses.findMany()).toHaveLength(0);
+    expect(
+        (await s.db.query.updateRequests.findFirst())?.consumedAt,
+    ).toBeNull();
+    await s.db
+        .update(schema.users)
+        .set({ role: 'admin' })
+        .where(eq(schema.users.id, s.master.id));
+    await expect(requireSurvey(s.db, s.masterAccess, id)).rejects.toMatchObject(
+        { status: 403 },
+    );
+});
+it('retains closed and deleted reflections and source assignments, while archival never revives student access', async () => {
+    const s = await setup();
+    const { id, input } = await launched(s);
+    const invitations = await inviteSurvey(s.db, s.access, id);
+    const first = invitations.find((i) => i.studentId === s.people[0].id)!;
+    const pending = invitations.find((i) => i.studentId === s.people[1].id)!;
+    await submitCollectionSurvey(
+        s.db,
+        first.token,
+        answers({ activity_collaboration: { [s.people[1].id]: 'yes' } }),
+        true,
+    );
+    expect(
+        (await s.db.query.surveyResponses.findFirst())?.entryProvenance,
+    ).toEqual({ kind: 'student' });
+    await archiveProject(s.db, s.access, s.project.id);
+    const target = {
+        kind: 'survey' as const,
+        surveyId: id,
+        studentId: s.people[1].id,
+    };
+    await expect(
+        submitTeacherSurvey(s.db, s.access, target, answers(), true),
+    ).rejects.toMatchObject({ status: 410 });
+    await expect(
+        launchReflection(s.db, s.access, { ...input, launchKey: randomUUID() }),
+    ).rejects.toMatchObject({ status: 410 });
+    await restoreProject(s.db, s.access, s.project.id);
+    await expect(
+        surveyRequestContext(s.db, pending.token),
+    ).rejects.toMatchObject({ status: 410 });
+    await closeSurvey(s.db, s.access, id);
+    await expect(
+        submitTeacherSurvey(s.db, s.access, target, answers(), true),
+    ).rejects.toMatchObject({ status: 410 });
+    expect(await launchReflection(s.db, s.access, input)).toBe(id); // A retried launch never creates follow-up history.
+    const before = await requireSurvey(s.db, s.access, id);
+    await deleteProject(s.db, s.masterAccess, s.project.id);
+    const retained = await requireSurvey(s.db, s.access, id);
+    expect(retained.survey.projectId).toBeNull();
+    expect(retained.survey.originProjectId).toBe(s.project.id);
+    expect(retained.survey.assignmentSnapshot).toEqual(
+        before.survey.assignmentSnapshot,
+    );
+    expect(await s.db.query.confirmedAssignments.findMany()).toHaveLength(1);
+    expect(await s.db.query.activityCollaborations.findMany()).toHaveLength(1);
+    expect(
+        await studentReflections(s.db, s.access, s.people[0].id),
+    ).toHaveLength(1);
+    expect(
+        (await s.db.query.deletedProjectSources.findFirst())?.retainedRecords
+            .surveyCollectionIds,
+    ).toEqual([id]);
+    expect(
+        (await f.client.execute('PRAGMA foreign_key_check')).rows,
+    ).toHaveLength(0);
+});
+it('preserves mixed distributions and exports original wording, unknowns, provenance and formula-safe cells', async () => {
+    const s = await setup();
+    const { id } = await launched(s);
+    await s.db
+        .update(schema.surveyParticipants)
+        .set({ studentName: '=FORMULA()' })
+        .where(eq(schema.surveyParticipants.studentId, s.people[0].id));
+    await submitTeacherSurvey(
+        s.db,
+        s.access,
+        { kind: 'survey', surveyId: id, studentId: s.people[0].id },
+        answers({ team_learning: '=SUM(1,2)' }),
+        true,
+    );
+    await submitTeacherSurvey(
+        s.db,
+        s.access,
+        { kind: 'survey', surveyId: id, studentId: s.people[1].id },
+        answers({ team_overall: 1 }),
+        true,
+    );
+    const context = await requireSurvey(s.db, s.access, id);
+    const responses = await s.db.query.surveyResponses.findMany();
+    const distribution = reflectionDistributions([
+        ...responses.map((r) => r.answers),
+        answers({ team_overall: null }),
+        answers({ team_overall: 'cannot_assess' }),
+        answers({ team_overall: 'did_not_participate' }),
+    ])[0];
+    expect(distribution).toMatchObject({
+        ratings: [1, 0, 0, 0, 1],
+        valid: 2,
+        unknown: 1,
+        cannotAssess: 1,
+        didNotParticipate: 1,
+    });
+    expect(
+        reflectionDistributions([]).every(
+            (d) => d.valid === 0 && d.ratings.every((n) => n === 0),
+        ),
+    ).toBe(true);
+    const rows = surveyExportRows(context, responses, [context.version]);
+    expect(rows[0]).toMatchObject({
+        'Galdera EU': context.version.questions[0].label.eu,
+        Eskala: '1–5 (adostasuna / agreement)',
+        'Esleipenaren berrikuspena': 1,
+        Taldea: 1,
+        'Sartu duen irakaslea': 'Irakaslea',
+    });
+    const peerAnswer = rows.find(
+        (r) => r['Galdera gakoa'] === 'activity_collaboration',
+    )!;
+    expect(JSON.parse(peerAnswer['Erantzuna JSON'])).toEqual(
+        Object.fromEntries(
+            reflectionTeam(context.survey.assignmentSnapshot, s.people[0].id)!
+                .members.filter((m) => m.studentId !== s.people[0].id)
+                .map((m) => [m.studentId, null]),
+        ),
+    );
+    const csv = Papa.unparse(rows, { escapeFormulae: true });
+    expect(csv).toContain("'=FORMULA()");
+    // Free text is JSON encoded, so its leading quote already prevents spreadsheet execution.
+    expect(csv).toContain('=SUM(1,2)');
+});

@@ -3,17 +3,34 @@ export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import QuestionnaireEditor from '../../components/QuestionnaireEditor';
 import { db } from '../../lib/db';
-import { questionnaires, questionnaireVersions } from '../../../db/schema';
-import { eq, desc } from 'drizzle-orm';
+import {
+    questionnaires,
+    questionnaireVersions,
+    surveyCollections,
+} from '../../../db/schema';
+import { eq, desc, and, notInArray } from 'drizzle-orm';
 import { isMaster } from '../../lib/access';
 import { positiveId, routeError } from '../../lib/input';
 import { standardQuestions } from '../../lib/questionnaires';
 import { requireQuestionnaire } from '../../lib/surveyCollections';
 const access = Astro.locals.teacherAccess;
 const definitions = await db.query.questionnaires.findMany({
-    where: isMaster(access)
-        ? undefined
-        : eq(questionnaires.createdBy, access.actor.id),
+    where: and(
+        isMaster(access)
+            ? undefined
+            : eq(questionnaires.createdBy, access.actor.id),
+        notInArray(
+            questionnaires.id,
+            db
+                .select({ id: questionnaireVersions.questionnaireId })
+                .from(questionnaireVersions)
+                .innerJoin(
+                    surveyCollections,
+                    eq(surveyCollections.versionId, questionnaireVersions.id),
+                )
+                .where(eq(surveyCollections.kind, 'reflection')),
+        ),
+    ),
     orderBy: (row, { asc }) => [asc(row.name)],
 });
 let selected: (typeof definitions)[number] | undefined,
@@ -83,7 +100,7 @@ const editing =
                 ))}
             </nav>
         )}
-        {version && (
+        {version && !version.questions.some((q) => q.type === 'agreement') && (
             <a
                 href={`/admin/questionnaires/preview?version=${version.id}`}
                 class="teacher-button mb-5"
@@ -91,7 +108,13 @@ const editing =
                 Galdera-sorta probatu (daturik gorde gabe)
             </a>
         )}
-        {editing && (
+        {version?.questions.some((q) => q.type === 'agreement') && (
+            <p class="teacher-panel p-5 text-sm text-slate-600">
+                Talde-balorazioaren galdera-sorta finkatua da. Jardueraren
+                taldeetatik hasi balorazioa.
+            </p>
+        )}
+        {editing && !version?.questions.some((q) => q.type === 'agreement') && (
             <div class="teacher-panel p-4 sm:p-6">
                 <h2 class="mb-5 text-lg">
                     {selected

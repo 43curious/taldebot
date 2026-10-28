@@ -9,6 +9,7 @@ import {
     updateRequests,
     teamDrafts,
     confirmedAssignments,
+    surveyCollections,
     identityReviews,
     deletedProjectSources,
     users,
@@ -123,6 +124,7 @@ export async function deleteProject(
             restrictions,
             drafts,
             assignments,
+            collections,
         ] = await Promise.all([
             tx.query.students.findMany({ where: eq(students.projectId, id) }),
             tx.query.responses.findMany({ where: eq(responses.projectId, id) }),
@@ -149,6 +151,10 @@ export async function deleteProject(
             tx.query.confirmedAssignments.findMany({
                 columns: { id: true },
                 where: eq(confirmedAssignments.projectId, id),
+            }),
+            tx.query.surveyCollections.findMany({
+                columns: { id: true },
+                where: eq(surveyCollections.projectId, id),
             }),
         ]);
         const reviews = await tx.query.identityReviews.findMany({
@@ -226,6 +232,7 @@ export async function deleteProject(
                 restrictionIds: restrictions.map((row) => row.id),
                 draftIds: drafts.map((row) => row.id),
                 assignmentIds: assignments.map((row) => row.id),
+                surveyCollectionIds: collections.map((row) => row.id),
                 reviewIds: reviews.map((row) => row.id),
             },
         });
