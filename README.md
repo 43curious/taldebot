@@ -1,89 +1,37 @@
 # TaldeBot
 
-Irakasleentzako tresna: klaseetako ikasleak kudeatzeko, proiektuen inkestak jarraitzeko eta taldeak osatzeko. Astro SSR, React, Tailwind, Drizzle eta LibSQL erabiltzen ditu; argitalpena Netlify-n egiten da.
+**Ikasleak hobeto ezagutzeko, taldeak arduraz osatzeko eta elkarlanaren jarraipena egiteko tresna.**
 
-## Tokiko konfigurazioa
+Talde-lana prestatzea ikasleak banatzea baino gehiago da: bakoitzak zer ekar dezakeen, norekin eroso lan egiten duen eta zer esperientzia izan duen ulertzea ere bada. TaldeBot-ek informazio hori antolatzen laguntzen dio irakasleari, klasea prestatzetik proiektuaren amaierako hausnarketara arte.
 
-Node **22.12 edo berriagoa** eta npm behar dira. Ez da Turso konturik behar tokian lan egiteko.
+Ikus-entzunezkoen unibertsitate-irakaskuntzako beharretatik sortua, irakaslearen eguneroko lana erraztea du helburu. Taldeak proposatzen laguntzen du; azken erabakia irakaslearena da.
 
-```sh
-npm ci
-cp .env.example .env
-npm run db:migrate -- --local
-```
+## Zertarako balio du?
 
-Jarri `INITIAL_ADMIN_PASSWORD` `.env` fitxategian eta sortu lehen administratzailea:
+- **Klasea antolatzeko.** Ikasleen zerrendak, matrikulak eta moduluko taldeak leku berean izateko.
+- **Ikasleei entzuteko.** Gaitasunen autoebaluazioak, lan-hobespenak eta elkarlaneko esperientziak inkesten bidez jasotzeko.
+- **Taldeak prestatzeko.** Ausaz, eskuz, gaitasun eta hobespenen arabera edo ikasturteko bizileku-herriaren arabera proposamenak egiteko, berrikusteko eta berresteko.
+- **Harremanak ulertzeko.** Klaseko harremanen mapa arakatzeko, erantzunen testuingurua eta data kontuan hartuta.
+- **Proiektuetatik ikasteko.** Talde-lanaren amaierako balorazioak jasotzeko eta hurrengo jardueretarako jarraipena egiteko.
 
-```sh
-npm run db:admin -- --local
-npm run dev
-```
+## Nola erabiltzen da?
 
-Ireki `http://localhost:4321/admin/login`. Erabiltzailea `admin` da, `INITIAL_ADMIN_USERNAME` aldatu ezean. Kontua badago, komandoak ez du pasahitza aldatzen. Pasahitza berrezartzeko, ezarri balio berria `.env` fitxategian eta exekutatu:
+1. Irakasleak klasea aukeratu eta jarduera prestatzen du.
+2. Behar izanez gero, ikasleen autoebaluazioak eta hobespenak jasotzen ditu. Ikasleek proiektuaren kodearekin bete dezakete inkesta; irakasleak ere sar ditzake haien erantzunak, haien partez ari dela adierazita.
+3. Irakasleak talde-proposamena berrikusi, egokitu eta berresten du. Ausazko eta eskuzko taldeek ez dute prestaketa-inkestarik behar.
+4. Lana amaitzean, taldearen esperientziari buruzko balorazioa jaso eta jarraipena egin dezake.
 
-```sh
-npm run db:admin -- --local --reset-password
-```
+## Ikaslea erdigunean
 
-Datu sintetikoak aukeran:
+Autoebaluazioak ez dira nota akademikoak, eta talde berean esleituta egoteak ez du berez frogatzen elkarrekin lan egin izana. Erantzunek beren data eta testuingurua dute: iraganeko hobespena ez da ikaslearen betiko etiketa.
 
-```sh
-npm run db:seed -- --local
-```
+Lan-hobespenak eta banakako balorazioak irakaslearentzako informazio pribatua dira. Ez dira taldekideen artean partekatzeko edo ikasleen sailkapenak egiteko. TaldeBot-ek irakaslearen irizpidea eta ikasleekin hitz egitea osatzen ditu.
 
-Demo proiektuaren kodea `1234D` da. Komandoak ez du urruneko datu-baserik aldatzen, eta berriro exekutatzean dagoen demoa mantentzen du.
-
-## Komandoak eta konfigurazioa
-
-CLI komandoek `.env` irakurtzen dute. Astro-k garapenean `.env` kargatzen du; argitaratutako aplikazioak zerbitzariaren ingurune-aldagaiak erabiltzen ditu. Ikusi [.env.example](.env.example).
-
-| Komandoa                                       | Helburua eta baldintzak                                                                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run dev`                                  | Astro garapen-zerbitzaria; tokiko DB erabiltzen du Turso konfiguraziorik gabe.                                                 |
-| `npm run db:migrate -- --local`                | Eskema osoa sortu edo eguneratu; `LOCAL_DATABASE_URL` (`file:sqlite.db` lehenetsita). Migrazio aplikatuak erregistratzen ditu. |
-| `npm run db:migrate -- --remote`               | Turso eguneratu; `TURSO_CONNECTION_URL` eta `TURSO_AUTH_TOKEN` derrigorrezkoak. Egin babeskopia lehenago.                      |
-| `npm run db:admin -- --local`                  | Lehen master kontua sortu; `INITIAL_ADMIN_PASSWORD` behar du. `--remote` ere onartzen du.                                      |
-| `npm run db:admin -- --local --reset-password` | Dagoen kontuaren pasahitza berrezarri; ez du rola aldatzen.                                                                    |
-| `npm run db:seed -- --local`                   | Aukerako demoa; migrazioak lehenago aplikatu.                                                                                  |
-| `npm run db:generate`                          | `db/schema.ts`-ren aldaketetatik SQL migrazioa sortu; ez da DB batera konektatzen. Berrikusi SQL-a aplikatu aurretik.          |
-| `npm run check`                                | TypeScript eta Astro txantiloien egiaztapena.                                                                                  |
-| `npm test`                                     | Vitest; datu-base eta zerbitzari probek aldi baterako datu sintetikoak erabiltzen dituzte.                                     |
-| `npm run build`                                | Netlify-rako SSR aplikazioa eraiki.                                                                                            |
-| `npm run benchmark:data`                       | Aldi baterako DB batean jatorrizko eta egungo datu-karga alderatu.                                                             |
-| `npm run benchmark:remote -- --remote --class 2 --samples 20` | Urruneko irakurketa-latentzia neurtu, datuak aldatu gabe; Turso konfigurazioa behar du. |
-| `npm run benchmark:startup` | `npm run build` ondoren, Netlify build-aren abiaraztea prozesu berrietan neurtu. |
-| `npm run format -- path/to/file`               | Prettier-en konbentzioa aplikatu. Formatu-aldaketa masiboak aparte egin.                                                       |
-
-`--local` komandoek beti tokiko fitxategia erabiltzen dute, Turso kredentzialak egonda ere. `--remote` ez da inoiz automatikoki aukeratzen. Komando okerrek edo huts egindako idazketek irteera-kode ez-zeroa ematen dute. Pasahitzak ez dira inprimatzen.
-
-SMTP aukerakoa da: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`. Hostik gabe, jakinarazpenak tokian simulatzen dira. Argitaratzean bete SMTP konfigurazioa mezu errealak bidaltzeko.
-
-## Dauden instalazioak eta argitalpena
-
-Ez ezabatu zure `sqlite.db`: jada ez da versionatzen, baina tokiko kopia mantentzen da. Lehen migrazioak aurreko instalazio ezagunak hartzen ditu, klaseak eta proiektuen loturak gordez. Bertsio-zutaberik ez zuten taldeak bakarrik markatzen ditu `v1` gisa; dauden `v2` taldeak mantentzen ditu. Eskema ezezagunen aurrean huts egiten du, aldaketak deseginez. Xehetasunak: [arkitektura eta migrazioak](docs/architecture.md).
-
-Netlify-k `npm run build` exekutatzen du. Konfiguratu Turso-ren bi aldagaiak Netlify-n eta aplikatu migrazioak argitaratu **aurretik**. Produkzioan DB konfigurazio faltak errorea eragiten du; ez du tokiko DB huts batera jotzen. Ez dira migrazioak automatikoki exekutatzen eskaeretan edo build-ean.
-
-Saioak 8 ordukoak dira: tokian `.astro/sessions`, Netlify-n Blobs. Cookie zaharrak (`admin_session`) ez dira onartzen; berriro hasi saioa.
-
-## Egiaztatu eta versionatu
-
-```sh
-npm run check
-npm test
-npm run build
-```
-
-[CI-k](.github/workflows/check.yml) komando berdinak exekutatzen ditu, DB sintetiko batekin eta Turso/SMTP kredentzialik gabe. `sqlite.db`, bere sidecar-ak, `.env*`, `.astro/`, `.netlify/`, `dist/` eta `node_modules/` sortutako edo tokiko fitxategiak dira. Versionatu iturri-kodea, `package-lock.json`, `.env.example` eta `db/migrations/`-eko SQL/snapshot/journal fitxategiak. Ez aldatu jada aplikatutako migrazioak.
+Ikasleen inprimakiak euskaraz eta ingelesez erabil daitezke.
 
 ## Dokumentazioa
 
-- [Irakaslearen gida](docs/teacher-guide.md): klaseak, inkestak, taldeak eta esportazioak.
-- [Arkitektura](docs/architecture.md): moduluak, datuak, saioak eta migrazioak.
-- [Garapen-irizpideak](AGENTS.md): diseinua eta inplementazioa.
-- [Cleanup neurketak](docs/cleanup-measurements.md).
-- [Gainerako cleanup-aren auditoria](docs/cleanup-audit.md).
-- [Karga eta abiarazte neurketak](docs/loading-measurements.md).
-- [Proiektuen artxiboa, leheneratzea eta ezabaketa](docs/project-lifecycle.md).
-
-Etengabeko jarraipenak ikaslearen identitatea, matrikulak, datatutako autoebaluazioak eta hobespenak proiektuetatik bereizten ditu. Taldeen historia berretsitako esleipenetatik bakarrik eraikitzen da. Ikusi [jarraipena, baimenak eta migrazioa](docs/student-tracking.md); eguneratu DB eta esleitu irakasleen egungo gradu/klaseko baimenak master kontuarekin.
+- [Irakaslearen gida](docs/teacher-guide.md): klasea prestatu, inkestak jaso, taldeak osatu eta jarraipena egin.
+- [Ikaslearen gida](docs/student-guide.md): inkestak eta talde-lanaren balorazioak bete.
+- [Pribatutasuna eta datuen erabilera](docs/privacy.md): erantzunak nork ikusten dituen eta zer gorde daitekeen ulertu.
+- [Dokumentazio osoa](docs/README.md): erabilera-gidak eta proiektuan ekarpenak egiteko informazioa.

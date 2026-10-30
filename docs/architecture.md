@@ -38,7 +38,7 @@ The class transformation retains class IDs, class members and legacy project/cla
 
 Only teams whose schema predates `algorithm_version` are marked `v1`. Existing v2 values remain unchanged. Successfully applied migrations are journaled; the runner verifies the baseline hash and Drizzle applies later generated SQL migrations. Do not edit applied SQL. Generate future schema changes with `npm run db:generate`, review their SQL (especially SQLite table rebuilds), test fresh and existing paths, then apply to a backed-up target before deployment. Drizzle's workflow is described in its [migration documentation](https://orm.drizzle.team/docs/migrations).
 
-Administrator setup is [`create-admin.ts`](../scripts/create-admin.ts). Initial creation leaves an existing account unchanged; `--reset-password` requires an existing account and changes only its hash. Passwords are supplied via environment and never printed. [`seed-demo.ts`](../scripts/seed-demo.ts) is optional, deterministic, local-only and transactional. It does not overwrite an existing demo project.
+Local administrator setup is covered by the [development guide](development.md). Account recovery and deployed credentials belong in private operational procedures. [`seed-demo.ts`](../scripts/seed-demo.ts) is optional, deterministic, local-only and transactional. It does not overwrite an existing demo project.
 
 Retired commands and their purposes:
 
@@ -48,11 +48,11 @@ Retired commands and their purposes:
 - `migrate-teams-version.ts` added the version column and labeled pre-version teams; preserved in baseline adoption.
 - `migrate-turso-v1.ts` relabeled existing v2 teams and swallowed failures. Retired; never replay that transformation.
 
-## Deployment, sessions and email
+## Deployment and local services
 
 Netlify runs `npm run build`; migrations are an explicit pre-deployment operation. Production/Netlify runtime requires remote URL and token. Missing remote configuration fails clearly instead of opening a local database. CLI environment loading is explicit; application DB imports no longer call dotenv or use suppressed types.
 
-Sessions expire after eight hours. Astro development uses filesystem storage under `.astro/sessions`; the Netlify adapter uses Blobs. Login regenerates the session and stores administrator ID/name. Middleware checks the administrator still exists for protected pages and API routes; legacy `admin_session` cookies provide no access. Logout destroys the session. Browser requests keep Astro's origin checks.
+Teacher pages and private data require authenticated access and current teaching responsibility. Keep session-storage configuration, account-recovery procedures and deployment diagnostics in private operational records.
 
 SMTP configuration is optional. Without a host, notifications are simulated; with a host, the port and credentials must be valid. No real SMTP or Turso credentials are needed in CI.
 

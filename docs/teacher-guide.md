@@ -52,7 +52,7 @@ Berrikusi sarreren datak eta iturriak. Balorazio ezezagunak ez dira 5 gisa gorde
 
 Jakinarazpenek azken esleipen berretsia erabiltzen dute. Testu eta Excel esportazioek zirriborroa edo berrikuspen berretsia etiketatzen dute. Excel-ak hobespen pribatuak ditu: irakaslearen dokumentu gisa gorde. Proiektua artxibatzeak historia mantentzen du eta aldaketa berriak eragozten ditu.
 
-Migrazioa eta datuen mugak: [jarraipenaren dokumentazioa](student-tracking.md).
+Datuen testuingurua eta historia: [jarraipenaren dokumentazioa](student-tracking.md).
 
 ## Galdera-sortak eta klaseko inkestak
 
@@ -86,4 +86,10 @@ Emaitzetan begiratu taldearen erantzun/hautagarri kopurua eta **Balorazioen bana
 
 **Balorazioaren aukerak → Balorazioa itxi** aukerak bidalketa berriak eragozten ditu eta emaitzak gordetzen ditu. Gero beste balorazio bat esplizituki has daiteke, aurrekoa ordeztu gabe. Ikaslearen profilean datatutako balorazioaren esteka dago, jarduera/talde testuinguruarekin. **Erantzunak CSV** esportazio pribatua da. Artxibatzeak bidalketak eteten ditu; leheneratzeak ez ditu esteka baliogabetuak berriz aktibatzen. Jarduera behin betiko ezabatzeak balorazioa eta berrikusitako esleipenaren jatorria mantentzen ditu.
 
-Xehetasun teknikoak eta hedapenaren migrazioa: [talde-balorazioak](team-reflections.md).
+Balorazioaren esanahia eta historia: [talde-balorazioak](team-reflections.md).
+
+## Pribatutasuna eta laguntza
+
+Ez proiektatu harremanen mapa ikasleen hobespen pribatuak agerian daudenean. Inkestak eta balorazioak izendunak dira: azaldu ikasleei nork ikus ditzakeen eta zertarako erabiliko diren. Esportazioak irakasleen lanerako dokumentu pribatuak dira. Ikusi [pribatutasuna eta datuen erabilera](privacy.md).
+
+Ikasleei prozesua azaltzeko, erabili [ikaslearen gida](student-guide.md). Gainerako atalak [dokumentazioaren aurkibidean](README.md) daude.
