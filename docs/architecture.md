@@ -2,6 +2,8 @@
 
 TaldeBot is an Astro SSR application with React islands, Tailwind/shared teacher styles, Drizzle ORM and LibSQL. The production adapter is Netlify. Local development uses Astro and a file database; there is no maintained standalone Node deployment.
 
+A Basque [printable architecture sheet](handbook/taldebot-architecture.pdf) shows the logical layers and the draft-to-confirmation flow in an Apollo-era handbook layout. See its [source notes and simplifications](handbook/README.md).
+
 ## Ownership
 
 | Area                                            | Source                                                                                                                                                                                                       |

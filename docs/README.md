@@ -16,6 +16,7 @@ Atal honetako dokumentuak garatzaileentzat dira. Erabiltzaileentzako azalpen oro
 
 - [Tokiko garapena](development.md): instalazioa eta egiaztapenak, datu sintetikoekin.
 - [Arkitektura eta mantentzea](architecture.md): moduluen ardurak eta datuen mugak.
+- [Arkitekturaren eskuliburu-orria](handbook/taldebot-architecture.pdf): A4 azalpen bisuala, Apollo estilokoa; [iturriak eta aurrebista](handbook/README.md).
 - [Domeinuko hiztegia](../CONTEXT.md) eta [diseinu-erabakiak](adr/): ikaslea, matrikula, inkesta eta esleipena bereizteko irizpideak.
 - [Ikaslearen jarraipena](student-tracking.md) eta [proiektuaren bizi-zikloa](project-lifecycle.md).
 - [Moduluko taldeak](module-groups.md), [galdera-sortak](questionnaires.md) eta [irakasleak erantzunak sartzea](teacher-survey-entry.md).
