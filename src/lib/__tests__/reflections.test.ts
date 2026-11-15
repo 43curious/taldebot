@@ -43,6 +43,14 @@ import {
 } from '../projectLifecycle';
 import { surveyExportRows } from '../surveyExport';
 import { reflectionSummary } from '../reflectionSummary';
+import {
+    activateProjectEvaluation,
+    saveProjectQuestions,
+} from '../projectQuestionnaires';
+import {
+    codeCollectionContext,
+    codeSurveyAudience,
+} from '../surveyCollections';
 
 let f: Awaited<ReturnType<typeof testDatabase>>;
 beforeEach(async () => {
@@ -176,6 +184,167 @@ async function launched(s: Awaited<ReturnType<typeof setup>>) {
     const id = await launchReflection(s.db, s.access, input);
     return { id, input, assignment };
 }
+
+it('uses the same project code for configurable preparation and confirmed-team evaluation, freezing each collected version', async () => {
+    const s = await setup();
+    const preparation = [
+        standardQuestions()[0],
+        {
+            type: 'text' as const,
+            key: 'custom_goal',
+            label: {
+                eu: 'Zer ikasi nahi duzu?',
+                en: 'What would you like to learn?',
+            },
+            explanation: { eu: '', en: '' },
+        },
+    ];
+    await saveProjectQuestions(s.db, s.access, {
+        projectId: s.project.id,
+        phase: 'preparation',
+        questions: preparation,
+    });
+    const before = await codeSurveyAudience(s.db, s.project.accessCode!);
+    const prepTarget = {
+        accessCode: s.project.accessCode!,
+        surveyId: before.survey.id,
+        studentId: s.people[0].id,
+    };
+    expect(
+        (await codeCollectionContext(s.db, prepTarget)).version.questions,
+    ).toEqual(preparation);
+    await submitCollectionSurvey(
+        s.db,
+        prepTarget,
+        { [preparation[0].key]: 8, custom_goal: 'Soinua grabatzen.' },
+        true,
+    );
+    expect(
+        (
+            await s.db.query.students.findFirst({
+                where: eq(schema.students.studentRecordId, s.people[0].id),
+            })
+        )?.hasCompleted,
+    ).toBe(true);
+    await expect(
+        saveProjectQuestions(s.db, s.access, {
+            projectId: s.project.id,
+            phase: 'preparation',
+            questions: preparation,
+        }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+        activateProjectEvaluation(s.db, s.access, s.project.id),
+    ).rejects.toMatchObject({ status: 409 });
+    await s.confirm();
+    const post = reflectionQuestions().map((q) =>
+        q.key === 'team_overall'
+            ? {
+                  ...q,
+                  label: {
+                      ...q.label,
+                      eu: 'Nola joan da proiektua talde honekin?',
+                  },
+              }
+            : q,
+    );
+    await saveProjectQuestions(s.db, s.access, {
+        projectId: s.project.id,
+        phase: 'reflection',
+        questions: post,
+    });
+    const id = await activateProjectEvaluation(s.db, s.access, s.project.id);
+    expect(await activateProjectEvaluation(s.db, s.access, s.project.id)).toBe(
+        id,
+    );
+    const after = await codeSurveyAudience(s.db, s.project.accessCode!);
+    expect(after.survey.kind).toBe('reflection');
+    expect(after.completed).toEqual([]);
+    expect(
+        (await codeCollectionContext(s.db, { ...prepTarget, surveyId: id }))
+            .version.questions,
+    ).toEqual(post);
+    await expect(codeCollectionContext(s.db, prepTarget)).rejects.toMatchObject(
+        { status: 410 },
+    );
+    await expect(
+        submitCollectionSurvey(
+            s.db,
+            { ...prepTarget, surveyId: id },
+            { peer_responsibility: { [s.people[3].id]: 5 } },
+            true,
+        ),
+    ).rejects.toThrow();
+    await submitCollectionSurvey(
+        s.db,
+        { ...prepTarget, surveyId: id },
+        { team_overall: 4, peer_responsibility: { [s.people[1].id]: 4 } },
+        true,
+    );
+    await expect(
+        submitCollectionSurvey(s.db, { ...prepTarget, surveyId: id }, {}, true),
+    ).rejects.toMatchObject({ status: 409 });
+    await saveProjectQuestions(s.db, s.access, {
+        projectId: s.project.id,
+        phase: 'reflection',
+        questions: reflectionQuestions(),
+    });
+    expect((await requireSurvey(s.db, s.access, id)).version.questions).toEqual(
+        post,
+    );
+    await closeSurvey(s.db, s.access, id);
+    await expect(
+        codeSurveyAudience(s.db, s.project.accessCode!),
+    ).rejects.toMatchObject({ status: 410 });
+    const next = await activateProjectEvaluation(s.db, s.access, s.project.id);
+    expect(next).not.toBe(id);
+    expect(
+        (await requireSurvey(s.db, s.access, next)).version.questions,
+    ).toEqual(reflectionQuestions());
+});
+
+it('restricts code entry and editing to the intended project, audience and currently responsible teacher', async () => {
+    const s = await setup();
+    await s.confirm();
+    const id = await activateProjectEvaluation(s.db, s.access, s.project.id);
+    await expect(
+        codeCollectionContext(s.db, {
+            accessCode: '0000Z',
+            surveyId: id,
+            studentId: s.people[0].id,
+        }),
+    ).rejects.toThrow();
+    await expect(
+        codeCollectionContext(s.db, {
+            accessCode: s.project.accessCode!,
+            surveyId: id + 100,
+            studentId: s.people[0].id,
+        }),
+    ).rejects.toThrow();
+    const [outsider] = await s.db
+        .insert(schema.studentRecords)
+        .values({ name: 'Beste ikaslea' })
+        .returning();
+    await expect(
+        codeCollectionContext(s.db, {
+            accessCode: s.project.accessCode!,
+            surveyId: id,
+            studentId: outsider.id,
+        }),
+    ).rejects.toMatchObject({ status: 403 });
+    const otherAccess = await teachingAccess(s.db, s.other);
+    await expect(
+        saveProjectQuestions(s.db, otherAccess, {
+            projectId: s.project.id,
+            phase: 'reflection',
+            questions: reflectionQuestions(),
+        }),
+    ).rejects.toMatchObject({ status: 403 });
+    await archiveProject(s.db, s.access, s.project.id);
+    await expect(
+        codeSurveyAudience(s.db, s.project.accessCode!),
+    ).rejects.toMatchObject({ status: 410 });
+});
 
 it('validates agreement, activity-scoped peers, optional text and explicit unknowns without lifetime semantics', () => {
     const questions = reflectionQuestions();

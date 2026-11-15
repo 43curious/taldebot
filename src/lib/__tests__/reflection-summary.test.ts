@@ -5,6 +5,7 @@ import {
     reflectionSummary,
     reflectionAssessmentRows,
     ratingStatistics,
+    reportsNonParticipation,
 } from '../reflectionSummary';
 import { rubricSchema, rubricFromForm } from '../reflectionRubric';
 import { validateSurveyAnswers } from '../surveyCollections';
@@ -160,6 +161,13 @@ it('calculates weighted self and peer results within each captured team, excludi
 });
 
 it('keeps missing data and legacy questionnaires readable without inventing assessments', () => {
+    expect(reportsNonParticipation([], {})).toBe(false);
+    expect(
+        reportsNonParticipation(
+            questions.filter((q) => q.type === 'self-rating'),
+            { self_responsibility: 'did_not_participate' },
+        ),
+    ).toBe(false);
     expect(
         ratingStatistics([
             null,

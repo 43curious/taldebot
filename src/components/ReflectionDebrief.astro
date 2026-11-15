@@ -5,7 +5,10 @@ import { reflectionDistributions } from '../lib/reflections';
 import { teacherSurveyHref } from '../lib/teacherSurveyTarget';
 import { entryLabel } from '../lib/entryProvenance';
 import SurveyResponseView from './SurveyResponseView.astro';
-import { reflectionSummary } from '../lib/reflectionSummary';
+import {
+    reflectionSummary,
+    reportsNonParticipation,
+} from '../lib/reflectionSummary';
 interface Props {
     context: Awaited<ReturnType<typeof requireSurvey>>;
     responses: (typeof surveyResponses.$inferSelect)[];
@@ -21,6 +24,7 @@ const summaries = snapshot
     ? reflectionSummary(snapshot, version.questions, responses)
     : [];
 const hasRubric = version.questions.some((q) => q.type === 'self-rating');
+const hasOverall = version.questions.some((q) => q.key === 'team_overall');
 const score = (value: number | null) =>
     value === null
         ? '—'
@@ -39,8 +43,9 @@ const anchors =
         <div class="teacher-panel p-4 sm:p-5">
             <h2 class="text-base">Taldeen ikuspegi orokorra</h2>
             <p class="mt-2 text-xs text-slate-500">
-                Balorazio orokorra · 1–5 adostasun-eskala. Erantzun kopuruarekin
-                batera irakurri.
+                {hasOverall
+                    ? 'Balorazio orokorra · 1–5 adostasun-eskala. Erantzun kopuruarekin batera irakurri.'
+                    : 'Taldeen erantzunak eta hautatutako errubrikaren emaitzak.'}
             </p>
             <div class="mt-4 divide-y divide-slate-100">
                 {summaries.map((team) => (
@@ -55,12 +60,18 @@ const anchors =
                             <span>
                                 {team.answered}/{team.eligible} erantzun
                             </span>
-                            <span class="font-semibold text-teal-800">
-                                {score(team.overall.mean)} / 5{' '}
-                                <span class="font-normal text-slate-500">
-                                    (n={team.overall.valid})
+                            {hasOverall ? (
+                                <span class="font-semibold text-teal-800">
+                                    {score(team.overall.mean)} / 5{' '}
+                                    <span class="font-normal text-slate-500">
+                                        (n={team.overall.valid})
+                                    </span>
                                 </span>
-                            </span>
+                            ) : (
+                                <span class="text-xs">
+                                    Balorazio orokorra ez da galdetu
+                                </span>
+                            )}
                             {hasRubric && (
                                 <span class="text-xs">
                                     Auto: {score(team.self.mean)} · Ko:{' '}
@@ -122,12 +133,12 @@ const anchors =
                 (r) => r.answers.teacher_conversation === 'yes',
             );
             const absent = answered.filter((r) =>
-                version.questions
-                    .filter((q) => q.type === 'agreement')
-                    .every((q) => r.answers[q.key] === 'did_not_participate'),
+                reportsNonParticipation(version.questions, r.answers),
             ).length;
             const distributions = reflectionDistributions(
                 answered.map((r) => r.answers),
+            ).filter((distribution) =>
+                version.questions.some((q) => q.key === distribution.key),
             );
             return (
                 <section
@@ -213,7 +224,7 @@ const anchors =
                             adierazi dute. Ikusi banakako kontuak.
                         </p>
                     )}
-                    {answered.length > 0 && (
+                    {answered.length > 0 && distributions.length > 0 && (
                         <details class="mt-3">
                             <summary class="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">
                                 Balorazioen banaketa · 1–5 adostasun-eskala
@@ -287,20 +298,10 @@ const anchors =
                                             </a>
                                             <p class="mt-1 text-xs text-slate-500">
                                                 {response
-                                                    ? version.questions
-                                                          .filter(
-                                                              (q) =>
-                                                                  q.type ===
-                                                                  'agreement',
-                                                          )
-                                                          .every(
-                                                              (q) =>
-                                                                  response
-                                                                      .answers[
-                                                                      q.key
-                                                                  ] ===
-                                                                  'did_not_participate',
-                                                          )
+                                                    ? reportsNonParticipation(
+                                                          version.questions,
+                                                          response.answers,
+                                                      )
                                                         ? 'Osatuta · Ez dut parte hartu (adierazita)'
                                                         : 'Osatuta'
                                                     : 'Erantzuteko'}

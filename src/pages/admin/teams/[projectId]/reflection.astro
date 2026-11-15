@@ -35,7 +35,10 @@ if (Astro.request.method === 'POST') {
             assignmentId: Number(submitted.get('assignmentId')),
             classId: Number(submitted.get('classId')),
             launchKey: String(submitted.get('launchKey') || ''),
-            rubric: rubricFromForm(submitted),
+            rubric:
+                submitted.get('customQuestions') === '1'
+                    ? undefined
+                    : rubricFromForm(submitted),
         });
         return Astro.redirect(`/admin/surveys/${surveyId}`);
     } catch (caught) {
@@ -214,7 +217,10 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                     Galdera-sorta berrikusi · 5–8 minutu
                 </summary>
                 <ol class="list-decimal space-y-3 pl-5 text-sm text-slate-600">
-                    {reflectionQuestions()
+                    {(
+                        review.project.surveySettings?.reflectionQuestions ??
+                        reflectionQuestions()
+                    )
                         .filter(
                             (q) =>
                                 q.type !== 'self-rating' &&
@@ -249,7 +255,27 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                 </a>
             ) : scope.selectedClass ? (
                 <form method="POST" class="space-y-4">
-                    <ReflectionRubricFields submitted={submitted} />
+                    {review.project.surveySettings?.reflectionQuestions ? (
+                        <>
+                            <input
+                                type="hidden"
+                                name="customQuestions"
+                                value="1"
+                            />
+                            <a
+                                href={`/admin/monitor/${id.data}/questions?phase=reflection`}
+                                class="teacher-button"
+                            >
+                                Proiektuaren galderak editatu
+                            </a>
+                            <p class="text-sm text-slate-500">
+                                Proiektu honetarako gordetako galderak eta
+                                errubrika erabiliko dira.
+                            </p>
+                        </>
+                    ) : (
+                        <ReflectionRubricFields submitted={submitted} />
+                    )}
                     <input
                         type="hidden"
                         name="assignmentId"

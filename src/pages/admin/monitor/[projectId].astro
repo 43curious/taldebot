@@ -425,19 +425,23 @@ const filterUrl = (nextStatus: string) =>
                                                     ? 'Bertaratua markatu'
                                                     : 'Absent markatu'}
                                             </button>
-                                            {student.hasCompleted && (
-                                                <button
-                                                    type="button"
-                                                    class="text-amber-700"
-                                                    data-student-id={student.id}
-                                                    data-student-name={
-                                                        student.name
-                                                    }
-                                                    data-action="reset"
-                                                >
-                                                    Inkesta berrabiarazi
-                                                </button>
-                                            )}
+                                            {student.hasCompleted &&
+                                                !project.surveySettings
+                                                    ?.activeSurveyId && (
+                                                    <button
+                                                        type="button"
+                                                        class="text-amber-700"
+                                                        data-student-id={
+                                                            student.id
+                                                        }
+                                                        data-student-name={
+                                                            student.name
+                                                        }
+                                                        data-action="reset"
+                                                    >
+                                                        Inkesta berrabiarazi
+                                                    </button>
+                                                )}
                                         </div>
                                     </details>
                                 </li>

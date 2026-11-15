@@ -6,6 +6,7 @@ import {
     studentRecords,
     students,
     surveyResponses,
+    surveyCollections,
 } from '../../db/schema';
 import {
     currentTeacher,
@@ -30,6 +31,35 @@ import type { AppDatabase } from './db';
 import type { DataSession } from './studentIdentity';
 import type { TeacherSurveyTarget } from './teacherSurveyTarget';
 
+async function projectCollectionTarget(
+    store: DataSession,
+    target: Extract<TeacherSurveyTarget, { kind: 'project' }>,
+) {
+    const project = await store.query.projects.findFirst({
+        where: eq(projects.id, target.projectId),
+    });
+    const surveyId = project?.surveySettings?.activeSurveyId;
+    if (!surveyId) return undefined;
+    const survey = await store.query.surveyCollections.findFirst({
+        where: eq(surveyCollections.id, surveyId),
+    });
+    const person = await store.query.students.findFirst({
+        where: and(
+            eq(students.id, target.participantId),
+            eq(students.projectId, target.projectId),
+        ),
+    });
+    return survey?.kind === 'preparation' &&
+        survey.projectId === target.projectId &&
+        person?.studentRecordId
+        ? {
+              kind: 'survey' as const,
+              surveyId,
+              studentId: person.studentRecordId,
+          }
+        : undefined;
+}
+
 // Opening an entry form creates no invitations and changes no completion state.
 export async function teacherSurveyContext(
     store: DataSession,
@@ -37,6 +67,8 @@ export async function teacherSurveyContext(
     target: TeacherSurveyTarget,
     options: { includePreferences?: boolean } = {},
 ) {
+    if (target.kind === 'project')
+        target = (await projectCollectionTarget(store, target)) ?? target;
     if (target.kind === 'survey') {
         const context = await teacherCollectionContext(
             store,
@@ -54,6 +86,7 @@ export async function teacherSurveyContext(
         )
             throw new InputError('Inkesta hau dagoeneko erantzunda dago.', 409);
         return {
+            target,
             title: context.survey.name,
             studentId: context.person.studentId,
             studentName: context.person.studentName,
@@ -107,6 +140,7 @@ export async function teacherSurveyContext(
                 409,
             );
         return {
+            target,
             title: project.name,
             studentId: person.id,
             studentName: person.name,
@@ -178,6 +212,7 @@ export async function teacherSurveyContext(
                 initialPreferences[link.kind].push(link.target);
     }
     return {
+        target,
         title: 'Ikaslearen jarraipena',
         studentId: person.id,
         studentName: person.name,
@@ -202,6 +237,8 @@ export async function submitTeacherSurvey(
         throw new InputError(
             'Berretsi erantzunak ikaslearen partez sartzen ari zarela.',
         );
+    if (target.kind === 'project')
+        target = (await projectCollectionTarget(db, target)) ?? target;
     if (target.kind === 'survey')
         return submitCollectionSurvey(
             db,

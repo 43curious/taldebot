@@ -1,5 +1,11 @@
-import { inArray, sql } from 'drizzle-orm';
-import { students, responses } from '../../db/schema';
+import { count, inArray, sql } from 'drizzle-orm';
+import {
+    students,
+    responses,
+    surveyCollections,
+    surveyParticipants,
+    surveyResponses,
+} from '../../db/schema';
 import type { AppDatabase } from './db';
 import { isMaster, projectFilter, type TeacherAccess } from './access';
 import { scoredSkills } from './skills';
@@ -38,6 +44,38 @@ export async function loadDashboard(db: AppDatabase, access?: TeacherAccess) {
                 : 0,
         };
     });
+}
+
+export async function loadSurveyProgress(db: AppDatabase, ids: number[]) {
+    const [surveys, audience, completed] = await Promise.all([
+        db.query.surveyCollections.findMany({
+            where: inArray(surveyCollections.id, ids),
+        }),
+        db
+            .select({ surveyId: surveyParticipants.surveyId, total: count() })
+            .from(surveyParticipants)
+            .where(inArray(surveyParticipants.surveyId, ids))
+            .groupBy(surveyParticipants.surveyId),
+        db
+            .select({ surveyId: surveyResponses.surveyId, total: count() })
+            .from(surveyResponses)
+            .where(inArray(surveyResponses.surveyId, ids))
+            .groupBy(surveyResponses.surveyId),
+    ]);
+    return new Map(
+        surveys.map((survey) => [
+            survey.id,
+            {
+                survey,
+                total:
+                    audience.find((row) => row.surveyId === survey.id)?.total ??
+                    0,
+                completed:
+                    completed.find((row) => row.surveyId === survey.id)
+                        ?.total ?? 0,
+            },
+        ]),
+    );
 }
 
 // Preserve the first matching row used by the former .find() lookups.

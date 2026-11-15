@@ -51,6 +51,10 @@ try {
 } catch (error) {
     return routeError(error);
 }
+const reflectionVersion = Boolean(
+    selected &&
+    !definitions.some((definition) => definition.id === selected?.id),
+);
 const editing =
     Boolean(selected) ||
     Astro.url.searchParams.has('new') ||
@@ -96,7 +100,7 @@ const editing =
                 ))}
             </nav>
         )}
-        {version && !version.questions.some((q) => q.type === 'agreement') && (
+        {version && !reflectionVersion && (
             <a
                 href={`/admin/questionnaires/preview?version=${version.id}`}
                 class="teacher-button mb-5"
@@ -104,13 +108,13 @@ const editing =
                 Galdera-sorta probatu (daturik gorde gabe)
             </a>
         )}
-        {version?.questions.some((q) => q.type === 'agreement') && (
+        {reflectionVersion && (
             <p class="teacher-panel p-5 text-sm text-slate-600">
                 Talde-balorazioaren galdera-sorta finkatua da. Jardueraren
                 taldeetatik hasi balorazioa.
             </p>
         )}
-        {editing && !version?.questions.some((q) => q.type === 'agreement') && (
+        {editing && !reflectionVersion && (
             <div class="teacher-panel p-4 sm:p-6">
                 <h2 class="mb-5 text-lg">
                     {selected

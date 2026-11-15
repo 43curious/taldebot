@@ -1,220 +1,543 @@
-import { useState, type SyntheticEvent } from 'react';
-import { ArrowUp, ArrowDown } from 'lucide-react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { ArrowUp, ArrowDown, Plus, X } from 'lucide-react';
 import { standardQuestions, type Question } from '../lib/questionnaires';
+import type { SurveyPhase } from '../lib/projectQuestionnaires';
 
 interface Props {
     id?: number;
     initialName: string;
     initialQuestions: Question[];
+    availableQuestions?: Question[];
+    projectId?: number;
+    phase?: SurveyPhase;
+    locked?: boolean;
+    saveLabel?: string;
 }
+const description = (q: Question) =>
+    q.type === 'skill'
+        ? 'Autoebaluazioa · 1–10'
+        : q.type === 'self-rating'
+          ? 'Auto- eta koebaluazioa · 1–5'
+          : q.type === 'agreement'
+            ? 'Taldearen balorazioa · 1–5'
+            : q.type === 'preference'
+              ? 'Taldekideak aukeratu'
+              : q.type === 'text' || q.type === 'reflection-text'
+                ? 'Erantzun irekia · aukerakoa'
+                : q.type === 'reflection-choice'
+                  ? 'Bai / ez / erantzunik gabe'
+                  : 'Kide bakoitzari buruzko galdera';
+
 export default function QuestionnaireEditor({
     id,
     initialName,
     initialQuestions,
+    availableQuestions = standardQuestions(),
+    projectId,
+    phase = 'preparation',
+    locked = false,
+    saveLabel,
 }: Props) {
+    const [ready, setReady] = useState(false);
+    useEffect(() => setReady(true), []);
     const [name, setName] = useState(initialName);
-    const [questions, setQuestions] = useState(() => [
-        ...initialQuestions,
-        ...standardQuestions().filter(
-            (q) => !initialQuestions.some((item) => item.key === q.key),
-        ),
-    ]);
-    const [enabled, setEnabled] = useState(
-        () => new Set(initialQuestions.map((q) => q.key)),
+    const [questions, setQuestions] = useState(initialQuestions);
+    const [selected, setSelected] = useState(initialQuestions[0]?.key ?? '');
+    const editorRef = useRef<HTMLDivElement>(null);
+    function selectQuestion(key: string) {
+        setSelected(key);
+        if (window.matchMedia('(max-width: 1023px)').matches)
+            requestAnimationFrame(() => {
+                editorRef.current?.scrollIntoView({ block: 'start' });
+                editorRef.current
+                    ?.querySelector('textarea')
+                    ?.focus({ preventScroll: true });
+            });
+    }
+    const [error, setError] = useState('');
+    const [saving, setSaving] = useState(false);
+    const items = questions.filter((q) => q.type !== 'peer-rating');
+    const current = questions.find((q) => q.key === selected);
+    const peer =
+        current?.type === 'self-rating'
+            ? questions.find(
+                  (q) =>
+                      q.type === 'peer-rating' &&
+                      q.criterion === current.criterion,
+              )
+            : undefined;
+    const library = availableQuestions.filter(
+        (q) =>
+            q.type !== 'peer-rating' &&
+            !questions.some((item) => item.key === q.key),
     );
-    const [error, setError] = useState(''),
-        [saving, setSaving] = useState(false);
+    const weights = questions
+        .filter((q) => q.type === 'self-rating')
+        .reduce((sum, q) => sum + q.weight, 0);
     const edit = (
-        index: number,
+        key: string,
         field: 'label' | 'explanation',
         lang: 'eu' | 'en',
         value: string,
     ) =>
         setQuestions((rows) =>
-            rows.map((q, i) =>
-                i === index
+            rows.map((q) =>
+                q.key === key
                     ? { ...q, [field]: { ...q[field], [lang]: value } }
                     : q,
             ),
         );
-    const move = (index: number, delta: number) =>
-        setQuestions((rows) => {
-            const next = [...rows];
-            [next[index], next[index + delta]] = [
-                next[index + delta],
-                next[index],
-            ];
-            return next;
-        });
+    function add(question: Question) {
+        const paired =
+            question.type === 'self-rating'
+                ? availableQuestions.filter(
+                      (q) =>
+                          q.type === 'peer-rating' &&
+                          q.criterion === question.criterion,
+                  )
+                : [];
+        setQuestions((rows) => [...rows, question, ...paired]);
+        selectQuestion(question.key);
+    }
+    function remove(question: Question) {
+        const remaining = questions.filter(
+            (q) =>
+                q.key !== question.key &&
+                !(
+                    question.type === 'self-rating' &&
+                    q.type === 'peer-rating' &&
+                    q.criterion === question.criterion
+                ),
+        );
+        setQuestions(remaining);
+        if (selected === question.key) setSelected(remaining[0]?.key ?? '');
+    }
+    function move(key: string, delta: number) {
+        const order = items.map((q) => q.key);
+        const index = order.indexOf(key);
+        [order[index], order[index + delta]] = [
+            order[index + delta],
+            order[index],
+        ];
+        setQuestions(
+            order.flatMap((itemKey) => {
+                const question = questions.find((q) => q.key === itemKey)!;
+                return [
+                    question,
+                    ...questions.filter(
+                        (q) =>
+                            question.type === 'self-rating' &&
+                            q.type === 'peer-rating' &&
+                            q.criterion === question.criterion,
+                    ),
+                ];
+            }),
+        );
+    }
     async function save(event: SyntheticEvent<HTMLFormElement>) {
         event.preventDefault();
         setSaving(true);
         setError('');
         try {
-            const response = await fetch('/api/admin/questionnaires', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id,
-                    name,
-                    questions: questions.filter((q) => enabled.has(q.key)),
-                }),
-            });
+            const response = await fetch(
+                projectId
+                    ? '/api/admin/project-questionnaires'
+                    : '/api/admin/questionnaires',
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(
+                        projectId
+                            ? { projectId, phase, questions }
+                            : { id, name, questions },
+                    ),
+                },
+            );
             const result = await response.json();
             if (!response.ok)
                 throw new Error(
-                    result.error || 'Ezin izan da galdera-sorta gorde.',
+                    result.error || 'Ezin izan dira galderak gorde.',
                 );
             window.location.assign(
-                `/admin/questionnaires?id=${result.questionnaireId}&saved=1`,
+                projectId
+                    ? `/admin/monitor/${projectId}/questions?phase=${phase}&saved=1`
+                    : `/admin/questionnaires?id=${result.questionnaireId}&saved=1`,
             );
-        } catch (error) {
+        } catch (caught) {
             setError(
-                error instanceof Error ? error.message : 'Ezin izan da gorde.',
+                caught instanceof Error
+                    ? caught.message
+                    : 'Ezin izan da gorde.',
             );
             setSaving(false);
         }
     }
-    return (
-        <form onSubmit={save} className="questionnaire-editor space-y-5">
-            <label className="teacher-label">
-                Galdera-sortaren izena
-                <input
-                    name="name"
+    function wording(question: Question, label: string, lang: 'eu' | 'en') {
+        return (
+            <label className="teacher-label" key={`${question.key}-${lang}`}>
+                {label}
+                <textarea
                     required
-                    maxLength={120}
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    rows={2}
+                    maxLength={500}
+                    value={question.label[lang]}
+                    disabled={!ready || locked}
+                    onChange={(event) =>
+                        edit(question.key, 'label', lang, event.target.value)
+                    }
                 />
             </label>
-            <p className="text-sm leading-relaxed text-slate-500">
-                Aukeratu galderak eta ordenatu geziekin. Irekita dagoen inkesta
-                baten bertsioa mantentzen da; aldaketak bertsio berri batean
-                gordeko dira. Gaitasunen esanahia eta 1–10 eskala mantendu
-                testua editatzean.
-            </p>
-            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                {questions.map((question, index) => (
-                    <div key={question.key} className="p-4">
-                        <div className="flex items-center justify-between gap-3">
-                            <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-slate-800">
-                                <input
-                                    type="checkbox"
-                                    checked={enabled.has(question.key)}
-                                    onChange={() =>
-                                        setEnabled((previous) => {
-                                            const next = new Set(previous);
-                                            if (next.has(question.key))
-                                                next.delete(question.key);
-                                            else next.add(question.key);
-                                            return next;
-                                        })
-                                    }
-                                />
-                                {question.label.eu ||
-                                    standardQuestions().find(
-                                        (q) => q.key === question.key,
-                                    )?.label.eu}
-                            </label>
-                            <div className="flex shrink-0 gap-1">
-                                <button
-                                    type="button"
-                                    className="teacher-button p-2"
-                                    aria-label={`${question.label.eu}: gora`}
-                                    disabled={index === 0}
-                                    onClick={() => move(index, -1)}
-                                >
-                                    <ArrowUp size={16} />
-                                </button>
-                                <button
-                                    type="button"
-                                    className="teacher-button p-2"
-                                    aria-label={`${question.label.eu}: behera`}
-                                    disabled={index === questions.length - 1}
-                                    onClick={() => move(index, 1)}
-                                >
-                                    <ArrowDown size={16} />
-                                </button>
-                            </div>
-                        </div>
-                        <p className="ml-7 text-xs text-slate-500">
-                            {question.type === 'skill'
-                                ? 'Autoebaluazioa · 1–10'
-                                : question.type === 'preference'
-                                  ? `Kideen hautaketa · gehienez ${question.key === 'comfort' ? 1 : 3}`
-                                  : 'Benetako elkarlana · bai / inoiz ez / erantzunik gabe'}
-                            {question.key === 'soft_motivation'
-                                ? ' · Proiektuarekin bakarrik'
-                                : ''}
+        );
+    }
+    return (
+        <form onSubmit={save} className="questionnaire-editor space-y-5">
+            {!projectId && (
+                <label className="teacher-label">
+                    Galdera-sortaren izena
+                    <input
+                        required
+                        maxLength={120}
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                    />
+                </label>
+            )}
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,.8fr)]">
+                <div className="min-w-0 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <h2 className="text-base">
+                            Galderak{' '}
+                            <span className="text-sm font-normal text-slate-400">
+                                {items.length}
+                            </span>
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                            Aukeratu bat editatzeko
                         </p>
-                        {enabled.has(question.key) && (
-                            <details className="ml-7 mt-2">
-                                <summary className="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">
-                                    Testua editatu · Euskara / English
-                                </summary>
-                                <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                                    {(['eu', 'en'] as const).map((lang) => (
-                                        <div key={lang} className="space-y-3">
-                                            <label className="teacher-label">
-                                                {lang === 'eu'
-                                                    ? 'Izenburua · Euskara'
-                                                    : 'Title · English'}
-                                                <input
-                                                    required
-                                                    maxLength={500}
-                                                    value={question.label[lang]}
-                                                    onChange={(event) =>
-                                                        edit(
-                                                            index,
-                                                            'label',
-                                                            lang,
-                                                            event.target.value,
-                                                        )
+                    </div>
+                    <div className="teacher-panel divide-y divide-slate-100">
+                        {items.map((question, index) => (
+                            <div
+                                key={question.key}
+                                className={
+                                    selected === question.key
+                                        ? 'bg-teal-50/50 first:rounded-t-xl last:rounded-b-xl'
+                                        : ''
+                                }
+                            >
+                                <div className="flex min-w-0 items-center gap-2 p-3">
+                                    <button
+                                        type="button"
+                                        className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-left"
+                                        onClick={() =>
+                                            selectQuestion(question.key)
+                                        }
+                                        aria-pressed={selected === question.key}
+                                    >
+                                        <span className="pt-1 text-xs text-slate-400">
+                                            {index + 1}.
+                                        </span>
+                                        <span className="min-w-0">
+                                            <span className="block break-words text-sm font-medium text-slate-800">
+                                                {question.type === 'self-rating'
+                                                    ? question.criterionLabel.eu
+                                                    : question.label.eu}
+                                            </span>
+                                            <span className="mt-1 block text-xs text-slate-500">
+                                                {description(question)}
+                                                {'weight' in question
+                                                    ? ` · %${question.weight}`
+                                                    : ''}
+                                            </span>
+                                        </span>
+                                    </button>
+                                    {!locked && (
+                                        <details className="teacher-menu shrink-0">
+                                            <summary
+                                                aria-label={`${question.label.eu}: galderaren aukerak`}
+                                            >
+                                                ···
+                                            </summary>
+                                            <div className="teacher-menu-content">
+                                                <button
+                                                    type="button"
+                                                    disabled={index === 0}
+                                                    onClick={() =>
+                                                        move(question.key, -1)
                                                     }
-                                                />
-                                            </label>
-                                            <label className="teacher-label">
-                                                {lang === 'eu'
-                                                    ? 'Azalpena · Euskara'
-                                                    : 'Explanation · English'}
-                                                <textarea
-                                                    rows={3}
-                                                    maxLength={3000}
-                                                    value={
-                                                        question.explanation[
-                                                            lang
-                                                        ]
+                                                >
+                                                    <ArrowUp
+                                                        size={16}
+                                                        className="mr-2"
+                                                    />
+                                                    Gora mugitu
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        index ===
+                                                        items.length - 1
                                                     }
-                                                    onChange={(event) =>
-                                                        edit(
-                                                            index,
-                                                            'explanation',
-                                                            lang,
-                                                            event.target.value,
-                                                        )
+                                                    onClick={() =>
+                                                        move(question.key, 1)
                                                     }
-                                                />
-                                            </label>
-                                        </div>
-                                    ))}
+                                                >
+                                                    <ArrowDown
+                                                        size={16}
+                                                        className="mr-2"
+                                                    />
+                                                    Behera mugitu
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        remove(question)
+                                                    }
+                                                >
+                                                    <X
+                                                        size={16}
+                                                        className="mr-2"
+                                                    />
+                                                    Galdera kendu
+                                                </button>
+                                            </div>
+                                        </details>
+                                    )}
                                 </div>
-                            </details>
+                            </div>
+                        ))}
+                        {!items.length && (
+                            <p className="p-5 text-sm text-slate-500">
+                                Gehitu lehen galdera beheko aukeretatik.
+                            </p>
                         )}
                     </div>
-                ))}
+                    {!locked && (
+                        <details className="teacher-panel p-4">
+                            <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-teal-700">
+                                <Plus size={16} />
+                                Galdera gehitu
+                            </summary>
+                            <button
+                                type="button"
+                                className="teacher-button my-3 w-full"
+                                onClick={() =>
+                                    add({
+                                        type: 'text',
+                                        key: `custom_${crypto.randomUUID()}`,
+                                        label: {
+                                            eu: 'Galdera berria',
+                                            en: 'New question',
+                                        },
+                                        explanation: { eu: '', en: '' },
+                                    })
+                                }
+                            >
+                                + Erantzun irekiko galdera berria
+                            </button>
+                            <div className="divide-y divide-slate-100">
+                                {library.map((q) => (
+                                    <button
+                                        className="flex min-h-11 w-full items-center justify-between gap-3 py-3 text-left text-sm text-slate-700"
+                                        type="button"
+                                        key={q.key}
+                                        onClick={() => add(q)}
+                                    >
+                                        <span>
+                                            {q.type === 'self-rating'
+                                                ? q.criterionLabel.eu
+                                                : q.label.eu}
+                                        </span>
+                                        <Plus size={16} className="shrink-0" />
+                                    </button>
+                                ))}
+                            </div>
+                        </details>
+                    )}
+                    {questions.some((q) => q.type === 'self-rating') && (
+                        <p
+                            role="status"
+                            className={`text-sm ${weights === 100 ? 'text-slate-500' : 'text-red-700'}`}
+                        >
+                            Errubrikaren pisuak: %{weights}
+                            {weights !== 100 ? ' · %100 behar da' : ''}
+                        </p>
+                    )}
+                </div>
+                <div
+                    ref={editorRef}
+                    className="min-w-0 scroll-mt-5 space-y-4 lg:sticky lg:top-5"
+                >
+                    {current && (
+                        <section
+                            className="teacher-panel space-y-4 p-4 sm:p-5"
+                            aria-label="Galdera editatu"
+                        >
+                            <h2 className="text-base">
+                                {locked ? 'Galdera' : 'Galdera editatu'}
+                            </h2>
+                            {wording(
+                                current,
+                                current.type === 'self-rating'
+                                    ? 'Norberari galdetuko zaiona'
+                                    : 'Ikasleari galdetuko zaiona',
+                                'eu',
+                            )}
+                            {peer &&
+                                wording(
+                                    peer,
+                                    'Taldekide bakoitzari buruz galdetuko zaiona',
+                                    'eu',
+                                )}
+                            {current.type === 'self-rating' && (
+                                <label className="teacher-label">
+                                    Irizpide honen pisua (%)
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="100"
+                                        required
+                                        value={current.weight}
+                                        disabled={!ready || locked}
+                                        onChange={(event) => {
+                                            const weight = Number(
+                                                event.target.value,
+                                            );
+                                            setQuestions((rows) =>
+                                                rows.map((q) =>
+                                                    (q.type === 'self-rating' ||
+                                                        q.type ===
+                                                            'peer-rating') &&
+                                                    q.criterion ===
+                                                        current.criterion
+                                                        ? {
+                                                              ...q,
+                                                              weight,
+                                                              explanation: {
+                                                                  eu: q.explanation.eu.replace(
+                                                                      / · Pisua: %\d+\./,
+                                                                      ` · Pisua: %${weight}.`,
+                                                                  ),
+                                                                  en: q.explanation.en.replace(
+                                                                      / · Weight: \d+%\./,
+                                                                      ` · Weight: ${weight}%.`,
+                                                                  ),
+                                                              },
+                                                          }
+                                                        : q,
+                                                ),
+                                            );
+                                        }}
+                                    />
+                                </label>
+                            )}
+                            <label className="teacher-label">
+                                Laguntza-testua (aukerakoa)
+                                <textarea
+                                    rows={2}
+                                    maxLength={3000}
+                                    disabled={!ready || locked}
+                                    value={current.explanation.eu}
+                                    onChange={(event) =>
+                                        edit(
+                                            current.key,
+                                            'explanation',
+                                            'eu',
+                                            event.target.value,
+                                        )
+                                    }
+                                />
+                            </label>
+                            <details>
+                                <summary className="flex min-h-11 cursor-pointer items-center text-sm text-slate-500">
+                                    English · itzulpena editatu
+                                </summary>
+                                <div className="mt-3 space-y-4">
+                                    {wording(
+                                        current,
+                                        'Question · English',
+                                        'en',
+                                    )}
+                                    {peer &&
+                                        wording(
+                                            peer,
+                                            'Peer question · English',
+                                            'en',
+                                        )}
+                                    <label className="teacher-label">
+                                        Help text · English
+                                        <textarea
+                                            rows={2}
+                                            maxLength={3000}
+                                            disabled={!ready || locked}
+                                            value={current.explanation.en}
+                                            onChange={(event) =>
+                                                edit(
+                                                    current.key,
+                                                    'explanation',
+                                                    'en',
+                                                    event.target.value,
+                                                )
+                                            }
+                                        />
+                                    </label>
+                                </div>
+                            </details>
+                            <div
+                                className="border-t border-slate-100 pt-4"
+                                aria-label="Ikaslearen aurrebista"
+                            >
+                                <p className="mb-3 text-xs font-medium text-slate-500">
+                                    IKASLEAREN AURREBISTA
+                                </p>
+                                <p className="text-sm font-medium text-slate-800">
+                                    {current.label.eu}
+                                </p>
+                                <p className="mt-2 text-xs text-slate-500">
+                                    {current.explanation.eu}
+                                </p>
+                                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-500">
+                                    {current.type === 'text' ||
+                                    current.type === 'reflection-text'
+                                        ? 'Ikasleak hemen idatziko du erantzuna…'
+                                        : description(current)}
+                                    {current.type === 'self-rating' ||
+                                    current.type === 'agreement'
+                                        ? ' · 1 · 2 · 3 · 4 · 5'
+                                        : ''}
+                                </div>
+                            </div>
+                        </section>
+                    )}
+                </div>
             </div>
             {error && (
                 <p role="alert" className="text-sm text-red-700">
                     {error}
                 </p>
             )}
-            <button
-                disabled={saving || enabled.size === 0}
-                className="teacher-button teacher-button-primary"
-                type="submit"
-            >
-                {saving ? 'Gordetzen…' : 'Galdera-sorta gorde'}
-            </button>
+            {!locked && (
+                <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
+                    <button
+                        type="submit"
+                        className="teacher-button teacher-button-primary"
+                        disabled={
+                            !ready ||
+                            saving ||
+                            !questions.length ||
+                            (questions.some((q) => q.type === 'self-rating') &&
+                                weights !== 100)
+                        }
+                    >
+                        {saving
+                            ? 'Gordetzen…'
+                            : (saveLabel ?? 'Galderak gorde')}
+                    </button>
+                    <span className="text-xs text-slate-500">
+                        Prest duzunean, gorde galdera-sorta.
+                    </span>
+                </div>
+            )}
         </form>
     );
 }

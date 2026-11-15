@@ -20,7 +20,7 @@ Irakasleak zure erantzunak zure partez sar ditzake. Kasu horretan, zure autoebal
 
 ## Talde-lanaren amaierako balorazioa
 
-Irakasleak **Talde-lanaren balorazioa** prestatzen duenean, ireki emandako esteka pertsonala. Lau urrats daude: taldea, autoebaluazioa, koebaluazioa eta hausnarketa. Urratsen artean mugitzean erantzunak mantentzen dira. Bost baieztapenek **1–5 adostasun-eskala** dute; ez da gaitasunen inkestako eskala bera.
+Irakasleak ebaluazioa aktibatzean, itzuli hasierako orrira, sartu **proiektuaren kode bera** eta aukeratu zure izena berriro. Aurreko inkesta beteta izan arren, amaierako balorazioa bete dezakezu. Zure taldeko kideei buruzko galderak jasoko dituzu. Emandako esteka pertsonala ere erabil daiteke. Lau urrats daude: taldea, autoebaluazioa, koebaluazioa eta hausnarketa. Urratsen artean mugitzean erantzunak mantentzen dira. Bost baieztapenek **1–5 adostasun-eskala** dute; ez da gaitasunen inkestako eskala bera.
 
 Autoebaluazioan eta koebaluazioan irakasleak aukeratutako portaerak baloratu, **1 (inoiz ez) – 5 (beti)** eskalan. Irizpide eta pisu berberak erabiltzen dira zure buruarentzat eta taldekideentzat. Proiektu honetan ikusitakoa bakarrik baloratu.
 

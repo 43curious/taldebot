@@ -1,21 +1,37 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { db } from '../../../lib/db';
-import { routeError } from '../../../lib/input';
+import { positiveId, routeError } from '../../../lib/input';
 import { submitCollectionSurvey } from '../../../lib/surveyCollections';
-const schema = z
-    .object({
-        token: z.string(),
-        answers: z.unknown(),
-        consent: z.boolean(),
-    })
-    .strict();
+const answers = { answers: z.unknown(), consent: z.boolean() };
+const schema = z.union([
+    z
+        .object({
+            token: z.string(),
+            ...answers,
+        })
+        .strict(),
+    z
+        .object({
+            accessCode: z.string().regex(/^\d{4}[A-Z]$/),
+            surveyId: positiveId,
+            studentId: positiveId,
+            ...answers,
+        })
+        .strict(),
+]);
 export const POST: APIRoute = async ({ request }) => {
     try {
         const data = schema.parse(await request.json());
         await submitCollectionSurvey(
             db,
-            data.token,
+            'token' in data
+                ? data.token
+                : {
+                      accessCode: data.accessCode,
+                      surveyId: data.surveyId,
+                      studentId: data.studentId,
+                  },
             data.answers,
             data.consent,
         );

@@ -13,6 +13,7 @@ import {
 import type { Language } from '../lib/i18n';
 import type { PreferenceKind } from '../lib/trackingTypes';
 import type { TeacherSurveyTarget } from '../lib/teacherSurveyTarget';
+import type { CodeSurveyTarget } from '../lib/surveyCollections';
 function formRating(value: FormDataEntryValue | null): AgreementAnswer {
     if (value === 'cannot_assess' || value === 'did_not_participate')
         return value;
@@ -30,6 +31,7 @@ interface Props {
     peers: { id: number; name: string }[];
     studentId: number;
     token: string;
+    codeTarget?: CodeSurveyTarget;
     lang: Language;
     trialVersionId?: number;
     teacherTarget?: TeacherSurveyTarget;
@@ -42,6 +44,7 @@ export default function CollectionSurvey({
     peers,
     studentId,
     token,
+    codeTarget,
     lang,
     trialVersionId,
     teacherTarget,
@@ -115,7 +118,10 @@ export default function CollectionSurvey({
                             return [String(peer.id), formRating(value)];
                         }),
                 );
-            } else if (question.type === 'reflection-text')
+            } else if (
+                question.type === 'reflection-text' ||
+                question.type === 'text'
+            )
                 answers[question.key] = String(form.get(question.key) ?? '');
             else if (question.type === 'reflection-choice') {
                 const value = form.get(question.key);
@@ -165,11 +171,17 @@ export default function CollectionSurvey({
                                     answers,
                                     consent: form.get('consent') === 'on',
                                 }
-                              : {
-                                    token,
-                                    answers,
-                                    consent: form.get('consent') === 'on',
-                                },
+                              : codeTarget
+                                ? {
+                                      ...codeTarget,
+                                      answers,
+                                      consent: form.get('consent') === 'on',
+                                  }
+                                : {
+                                      token,
+                                      answers,
+                                      consent: form.get('consent') === 'on',
+                                  },
                     ),
                 },
             );
@@ -482,7 +494,8 @@ export default function CollectionSurvey({
                                 )}
                             </div>
                         </fieldset>
-                    ) : question.type === 'reflection-text' ? (
+                    ) : question.type === 'reflection-text' ||
+                      question.type === 'text' ? (
                         <label className="teacher-label">
                             {question.label[lang]}
                             <textarea

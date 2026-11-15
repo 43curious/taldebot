@@ -27,6 +27,12 @@ const ratingOptions = z.object({
 });
 export const questionSchema = z.discriminatedUnion('type', [
     z.object({
+        type: z.literal('text'),
+        key: z.string().regex(/^custom_[a-zA-Z0-9_-]{1,60}$/),
+        label: wording,
+        explanation,
+    }),
+    z.object({
         type: z.literal('self-rating'),
         key: z
             .string()
@@ -125,7 +131,7 @@ export const questionnaireSchema = z.object({
     questions: z
         .array(questionSchema)
         .min(1)
-        .max(19)
+        .max(30)
         .refine(
             (questions) =>
                 new Set(questions.map((q) => q.key)).size === questions.length,

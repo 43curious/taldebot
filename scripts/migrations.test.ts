@@ -77,7 +77,13 @@ it('initializes every table, preserves existing rows and v2 labels, and records 
         ).toMatchObject([{ algorithm_version: 'v2', justification: 'keep' }]);
         expect(
             (await client.execute('SELECT * FROM __drizzle_migrations')).rows,
-        ).toHaveLength(9);
+        ).toHaveLength(
+            readMigrationFiles({
+                migrationsFolder: fileURLToPath(
+                    new URL('../db/migrations', import.meta.url),
+                ),
+            }).length,
+        );
         expect(
             (await client.execute('PRAGMA foreign_key_check')).rows,
         ).toHaveLength(0);

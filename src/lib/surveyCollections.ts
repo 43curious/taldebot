@@ -68,7 +68,10 @@ export async function saveQuestionnaire(
     const input = questionnaireSchema.parse(data);
     if (
         input.questions.some(
-            (q) => !['skill', 'preference', 'collaboration'].includes(q.type),
+            (q) =>
+                !['skill', 'preference', 'collaboration', 'text'].includes(
+                    q.type,
+                ),
         )
     )
         throw new InputError(
@@ -307,7 +310,9 @@ export async function launchSurvey(
         if (
             version.questions.some(
                 (q) =>
-                    !['skill', 'preference', 'collaboration'].includes(q.type),
+                    !['skill', 'preference', 'collaboration', 'text'].includes(
+                        q.type,
+                    ),
             )
         )
             throw new InputError(
@@ -591,7 +596,10 @@ export function validateSurveyAnswers(
                     'Baloratutako kideak ez dira talde honetakoak.',
                 );
             answers[question.key] = ratings;
-        } else if (question.type === 'reflection-text') {
+        } else if (
+            question.type === 'reflection-text' ||
+            question.type === 'text'
+        ) {
             answers[question.key] = z
                 .string()
                 .trim()
@@ -644,10 +652,88 @@ export async function teacherCollectionContext(
     return { ...context, person, entry: actor.entry };
 }
 
+export type CodeSurveyTarget = {
+    accessCode: string;
+    surveyId: number;
+    studentId: number;
+};
+
+// A project code grants entry to the active questionnaire, never to other students' answers.
+export async function codeSurveyAudience(
+    store: DataSession,
+    accessCode: string,
+    surveyId?: number,
+) {
+    if (!/^\d{4}[A-Z]$/.test(accessCode))
+        throw new InputError('Kodea ez da balioduna.', 403);
+    const project = await store.query.projects.findFirst({
+        where: eq(projects.accessCode, accessCode),
+    });
+    const activeId = project?.surveySettings?.activeSurveyId;
+    if (
+        !project ||
+        isArchivedProject(project) ||
+        !activeId ||
+        (surveyId !== undefined && surveyId !== activeId)
+    )
+        throw new InputError(
+            'Inkestaren fasea aldatu da edo ez dago erabilgarri. Sartu berriro kodea.',
+            410,
+        );
+    const survey = await store.query.surveyCollections.findFirst({
+        where: eq(surveyCollections.id, activeId),
+    });
+    if (
+        !survey ||
+        survey.projectId !== project.id ||
+        survey.originProjectId !== project.id
+    )
+        throw new InputError('Inkesta ez dago proiektu honi lotuta.', 403);
+    await requireOpenSurvey(store, survey);
+    const audience = await store.query.surveyParticipants.findMany({
+        where: eq(surveyParticipants.surveyId, activeId),
+        orderBy: (row, { asc }) => [asc(row.studentName)],
+    });
+    const completed = await store.query.surveyResponses.findMany({
+        where: eq(surveyResponses.surveyId, activeId),
+        columns: { studentId: true },
+    });
+    return { project, survey, audience, completed };
+}
+
+export async function codeCollectionContext(
+    store: DataSession,
+    target: CodeSurveyTarget,
+) {
+    const context = await codeSurveyAudience(
+        store,
+        target.accessCode,
+        target.surveyId,
+    );
+    const person = context.audience.find(
+        (p) => p.studentId === target.studentId,
+    );
+    const identity = await store.query.studentRecords.findFirst({
+        where: eq(studentRecords.id, target.studentId),
+    });
+    if (!person || !identity || identity.needsReview)
+        throw new InputError('Aukeratu inkesta honetako ikasle bat.', 403);
+    if (context.completed.some((p) => p.studentId === person.studentId))
+        throw new InputError('Inkesta hau dagoeneko erantzun duzu.', 409);
+    const version = await store.query.questionnaireVersions.findFirst({
+        where: eq(questionnaireVersions.id, context.survey.versionId),
+    });
+    if (!version)
+        throw new InputError('Galdera-sorta ez dago erabilgarri.', 409);
+    return { ...context, person, version };
+}
+
 export async function submitCollectionSurvey(
     db: AppDatabase,
     token:
-        string | { access: TeacherAccess; surveyId: number; studentId: number },
+        | string
+        | { access: TeacherAccess; surveyId: number; studentId: number }
+        | CodeSurveyTarget,
     input: unknown,
     consent: boolean,
 ) {
@@ -656,12 +742,14 @@ export async function submitCollectionSurvey(
         const context =
             typeof token === 'string'
                 ? await surveyRequestContext(tx, token)
-                : await teacherCollectionContext(
-                      tx,
-                      token.access,
-                      token.surveyId,
-                      token.studentId,
-                  );
+                : 'accessCode' in token
+                  ? await codeCollectionContext(tx, token)
+                  : await teacherCollectionContext(
+                        tx,
+                        token.access,
+                        token.surveyId,
+                        token.studentId,
+                    );
         const { survey, audience, version, person } = context;
         const request = 'request' in context ? context.request : undefined;
         const entryProvenance =
@@ -771,6 +859,21 @@ export async function submitCollectionSurvey(
             requestId: request?.id,
             entryProvenance,
         });
+        if (survey.projectId) {
+            const project = await tx.query.projects.findFirst({
+                where: eq(projects.id, survey.projectId),
+            });
+            if (project?.surveySettings?.activeSurveyId === survey.id)
+                await tx
+                    .update(students)
+                    .set({ hasCompleted: true })
+                    .where(
+                        and(
+                            eq(students.projectId, project.id),
+                            eq(students.studentRecordId, person.studentId),
+                        ),
+                    );
+        }
         const collaboration = answers.collaboration;
         if (
             collaboration &&

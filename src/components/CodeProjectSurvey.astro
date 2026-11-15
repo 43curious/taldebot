@@ -1,0 +1,137 @@
+---
+import Layout from '../layouts/Layout.astro';
+import StudentAccess from './StudentAccess.astro';
+import CollectionSurveyPage from './CollectionSurveyPage.astro';
+import { db } from '../lib/db';
+import {
+    codeSurveyAudience,
+    codeCollectionContext,
+} from '../lib/surveyCollections';
+import { positiveId } from '../lib/input';
+import { studentPath, type Language } from '../lib/i18n';
+import '../styles/teacher.css';
+import '../styles/survey.css';
+interface Props {
+    accessCode: string;
+    lang: Language;
+}
+const { accessCode, lang } = Astro.props;
+let audience: Awaited<ReturnType<typeof codeSurveyAudience>> | undefined;
+let context: Awaited<ReturnType<typeof codeCollectionContext>> | undefined;
+let error = '';
+try {
+    audience = await codeSurveyAudience(db, accessCode);
+    if (Astro.url.searchParams.has('student'))
+        context = await codeCollectionContext(db, {
+            accessCode,
+            surveyId: audience.survey.id,
+            studentId: positiveId.parse(Astro.url.searchParams.get('student')),
+        });
+} catch (caught) {
+    error =
+        lang === 'en'
+            ? 'This survey is closed, already answered, or unavailable. Check your name or contact your teacher.'
+            : caught instanceof Error
+              ? caught.message
+              : 'Inkesta ez dago erabilgarri.';
+}
+---
+
+{context ? (
+    <CollectionSurveyPage
+        token=""
+        lang={lang}
+        context={context}
+        codeTarget={{
+            accessCode,
+            surveyId: context.survey.id,
+            studentId: context.person.studentId,
+        }}
+    />
+) : audience ? (
+    <Layout title={audience.project.name} lang={lang}>
+        <main class="survey-page teacher-page mx-auto max-w-xl">
+            <header class="mb-6">
+                <p class="mb-2 text-xs text-slate-500">
+                    TaldeBOT ·{' '}
+                    {audience.survey.kind === 'reflection'
+                        ? lang === 'en'
+                            ? 'Project evaluation'
+                            : 'Proiektuaren ebaluazioa'
+                        : lang === 'en'
+                          ? 'Before forming teams'
+                          : 'Taldeak osatu aurretik'}
+                </p>
+                <h1>{audience.project.name}</h1>
+                <p class="mt-3 text-sm text-slate-500">
+                    {lang === 'en'
+                        ? 'Choose your name to continue.'
+                        : 'Aukeratu zure izena jarraitzeko.'}
+                </p>
+            </header>
+            <form method="GET" class="teacher-panel space-y-5 p-5">
+                {error && (
+                    <p role="alert" class="text-sm text-red-700">
+                        {error}
+                    </p>
+                )}
+                <label class="teacher-label">
+                    {lang === 'en' ? 'Your name' : 'Zure izena'}
+                    <select name="student" required>
+                        <option value="">
+                            {lang === 'en'
+                                ? 'Choose your name'
+                                : 'Aukeratu zure izena'}
+                        </option>
+                        {audience.audience.map((person) => {
+                            const completed = audience!.completed.some(
+                                (p) => p.studentId === person.studentId,
+                            );
+                            return (
+                                <option
+                                    value={person.studentId}
+                                    disabled={completed}
+                                >
+                                    {person.studentName}
+                                    {completed
+                                        ? lang === 'en'
+                                            ? ' · Answered'
+                                            : ' · Erantzunda'
+                                        : ''}
+                                </option>
+                            );
+                        })}
+                    </select>
+                </label>
+                <p class="text-xs leading-relaxed text-slate-500">
+                    {lang === 'en'
+                        ? 'Select only your own name. Your answers are visible to your responsible teachers; other students cannot read them.'
+                        : 'Aukeratu zure izena bakarrik. Zure irakasle arduradunek ikusiko dituzte erantzunak; beste ikasleek ezin dituzte irakurri.'}
+                </p>
+                <button
+                    class="teacher-button teacher-button-primary"
+                    type="submit"
+                >
+                    {lang === 'en' ? 'Continue →' : 'Jarraitu →'}
+                </button>
+            </form>
+            <nav
+                class="teacher-tabs mt-4"
+                aria-label={lang === 'en' ? 'Language' : 'Hizkuntza'}
+            >
+                <a href={studentPath('eu', `/student/form/${accessCode}`)}>
+                    Euskara
+                </a>
+                <a href={studentPath('en', `/student/form/${accessCode}`)}>
+                    English
+                </a>
+            </nav>
+        </main>
+    </Layout>
+) : (
+    <StudentAccess
+        lang={lang}
+        title={lang === 'en' ? 'Survey' : 'Inkesta'}
+        message={error}
+    />
+)}

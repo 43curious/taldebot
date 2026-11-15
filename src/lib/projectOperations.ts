@@ -122,6 +122,11 @@ export async function submitSurvey(
         });
         if (!project || isArchivedProject(project))
             throw new InputError('Proiektua ez dago erabilgarri.');
+        if (project.surveySettings?.activeSurveyId)
+            throw new InputError(
+                'Inkestaren fasea aldatu da. Sartu berriro proiektuaren kodearekin.',
+                409,
+            );
         if (data.accessCode && data.accessCode !== project.accessCode)
             throw new InputError('Proiektuaren kodea ez da balioduna.', 403);
         const participants = await tx.query.students.findMany({
@@ -262,6 +267,11 @@ export async function resetSurvey(
         });
         if (!project || isArchivedProject(project))
             throw new InputError('Proiektua ez dago erabilgarri.', 404);
+        if (project.surveySettings?.activeSurveyId)
+            throw new InputError(
+                'Inkesta honetako erantzunak historian gordetzen dira; ezin da erantzun bakarra berrabiarazi.',
+                409,
+            );
         const scope = and(
             eq(students.id, studentId),
             eq(students.projectId, projectId),

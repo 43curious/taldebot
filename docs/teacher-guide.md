@@ -74,7 +74,15 @@ Inkestaren orrian hautatu ikaslearen **Bete inkesta ikaslearen partez** ekintza.
 
 Txostenak egungo matrikula guztiak, jatorrizko inkesta/bertsioa, adierazitako elkarlana eta esleipenak bereizten ditu. **Elkarrekin esleipen-erregistrorik gabe** zerrendak ez du frogatzen kideek inoiz elkarrekin lan egin ez dutenik.
 
+## Proiektuaren bi inkestak editatu
+
+Arbelean proiektuaren **Galderak editatu** estekak bi pestaña irekitzen ditu: **Taldeak osatu aurretik** eta **Proiektuaren ondoren**. Aukeratu galdera zerrendan eta idatzi testua zuzenean. Laguntza-testua eta ingelesezko itzulpena ere editatu daitezke. **Galdera gehitu** atalean aukeratu aurrez prestatutako galdera edo sortu erantzun irekiko bat. Galderaren menuan kendu edo ordenatu. Auto- eta koebaluazioaren irizpide bakoitzak galdera-parea eta pisu bera ditu.
+
+Aurreko fasean **Gorde eta erabili** aukerak proiektuaren kodeari lotzen dizkio galderak, oraindik erantzunik ez badago. Erantzunak jasotakoan galderak finkatzen dira. Ondorengo fasean aldaketak hurrengo ebaluaziorako gordetzen dira; irekita dagoen ebaluazioa mantentzen da.
+
 ## Proiektu osteko talde-balorazioa
+
+Arbelean, taldeak berretsi ondoren, sakatu **Ebaluazioa aktibatu**. Ikasleak hasierako orrira itzuliko dira, **kode bera** sartu eta beren izena berriro aukeratuko dute. Aurreko inkesta beteta egoteak ez du ebaluazioa oztopatzen. Bere taldearen galderak bakarrik jasoko ditu ikasleak. Arbeleko bete-mailak uneko fasearen erantzunak erakusten ditu.
 
 Lana amaitzean, aukeratu proiektua alboko **Balorazioak** atalean. Jardueraren talde edo jarraipen orritik ere ireki daiteke **Talde-lanaren balorazioa**. Taldeak berretsita egon behar dira; ez da prestaketa-inkestarik behar. **Balorazioa prestatu** atalean berrikusi gradua/klasea, berretsitako berrikuspena, data, taldeak eta galdera-sorta. Taldeak aldatu badira, hautatu berrikusi nahi duzun aurreko berrikuspena. **Balorazioa hasi** zuk esplizituki sakatu behar duzu; ez da automatikoki irekitzen. Aukeratu auto- eta koebaluazioaren irizpideak: ardura, ekarpena, entzutea/lankidetza eta ekimena. Hautatutako pisuen baturak %100 izan behar du; hasieran %25 du bakoitzak. Esleipena, audientzia, galderak eta pisuak finkatuta geratzen dira.
 

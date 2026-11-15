@@ -21,7 +21,7 @@ const isActive = (href: string) =>
     (href === '/admin/users' && currentPath === '/admin/identity-review') ||
     (href === '/admin/reflections' && /\/reflection$/.test(currentPath)) ||
     (href === '/admin/dashboard' &&
-        (/^\/admin\/(monitor|teams)\/\d+$/.test(currentPath) ||
+        (/^\/admin\/(monitor|teams)\/\d+(?:\/questions)?$/.test(currentPath) ||
             currentPath === '/admin/create-project'));
 ---
 

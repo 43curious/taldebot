@@ -33,6 +33,7 @@ import {
 import type { QuestionAnswers } from './questionnaires';
 import { surveyVisibility } from './surveyCollections';
 import { rubricSchema, defaultRubric } from './reflectionRubric';
+import { projectQuestionsSchema } from './projectQuestionnaires';
 
 export const launchReflectionSchema = z
     .object({
@@ -133,6 +134,13 @@ export async function launchReflection(
                 409,
             );
         const now = new Date().toISOString();
+        const questions = projectQuestionsSchema.parse({
+            projectId: review.project.id,
+            phase: 'reflection',
+            questions:
+                review.project.surveySettings?.reflectionQuestions ??
+                reflectionQuestions(input.rubric),
+        }).questions;
         const enrollmentRows = await tx.query.enrollments.findMany({
             where: inArray(
                 enrollments.studentId,
@@ -193,7 +201,7 @@ export async function launchReflection(
             .values({
                 questionnaireId: definition.id,
                 version: 1,
-                questions: reflectionQuestions(input.rubric),
+                questions,
                 createdBy: review.access.actor.id,
                 createdAt: now,
             })
@@ -230,6 +238,26 @@ export async function launchReflection(
                 })),
             ),
         );
+        const previousId = review.project.surveySettings?.activeSurveyId;
+        if (previousId) {
+            const previous = await tx.query.surveyCollections.findFirst({
+                where: eq(surveyCollections.id, previousId),
+            });
+            if (previous?.kind === 'preparation')
+                await tx
+                    .update(surveyCollections)
+                    .set({ closedAt: now })
+                    .where(eq(surveyCollections.id, previousId));
+        }
+        await tx
+            .update(projects)
+            .set({
+                surveySettings: {
+                    ...review.project.surveySettings,
+                    activeSurveyId: collection.id,
+                },
+            })
+            .where(eq(projects.id, review.project.id));
         return collection.id;
     });
 }

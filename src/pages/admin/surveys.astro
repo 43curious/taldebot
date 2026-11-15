@@ -14,7 +14,7 @@ import {
     surveyParticipants,
     surveyResponses,
 } from '../../../db/schema';
-import { and, eq, inArray, isNull, asc, desc } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, isNull, asc, desc } from 'drizzle-orm';
 import { classFilter, projectFilter, isMaster } from '../../lib/access';
 import { selectClassScope } from '../../lib/classSelection';
 import { academicPeriod } from '../../lib/studentIdentity';
@@ -69,9 +69,25 @@ const [allDegrees, allClasses, versions, projectOptions] = await Promise.all([
             eq(questionnaires.id, questionnaireVersions.questionnaireId),
         )
         .where(
-            isMaster(access)
-                ? undefined
-                : eq(questionnaires.createdBy, access.actor.id),
+            and(
+                isMaster(access)
+                    ? undefined
+                    : eq(questionnaires.createdBy, access.actor.id),
+                notInArray(
+                    questionnaires.id,
+                    db
+                        .select({ id: questionnaireVersions.questionnaireId })
+                        .from(questionnaireVersions)
+                        .innerJoin(
+                            surveyCollections,
+                            eq(
+                                surveyCollections.versionId,
+                                questionnaireVersions.id,
+                            ),
+                        )
+                        .where(eq(surveyCollections.kind, 'reflection')),
+                ),
+            ),
         )
         .orderBy(desc(questionnaireVersions.version)),
     db.query.projects.findMany({

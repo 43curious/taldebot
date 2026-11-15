@@ -5,15 +5,30 @@ import Layout from '../layouts/Layout.astro';
 import StudentAccess from './StudentAccess.astro';
 import CollectionSurvey from './CollectionSurvey';
 import { surveyRequestContext } from '../lib/surveyCollections';
+import type {
+    codeCollectionContext,
+    CodeSurveyTarget,
+} from '../lib/surveyCollections';
+import { studentPath } from '../lib/i18n';
 import { t, type Language } from '../lib/i18n';
 import '../styles/teacher.css';
 import '../styles/survey.css';
 interface Props {
     token: string;
     lang: Language;
-    context?: Awaited<ReturnType<typeof surveyRequestContext>>;
+    context?:
+        | Awaited<ReturnType<typeof surveyRequestContext>>
+        | Awaited<ReturnType<typeof codeCollectionContext>>;
+    codeTarget?: CodeSurveyTarget;
 }
-const { token, lang, context } = Astro.props;
+const { token, lang, context, codeTarget } = Astro.props;
+const localeHref = (language: Language) =>
+    codeTarget
+        ? studentPath(
+              language,
+              `/student/form/${codeTarget.accessCode}?student=${codeTarget.studentId}`,
+          )
+        : `${language === 'en' ? '/en' : ''}/student/survey/${token}`;
 ---
 
 {context ? (
@@ -36,13 +51,13 @@ const { token, lang, context } = Astro.props;
                         aria-label={lang === 'en' ? 'Language' : 'Hizkuntza'}
                     >
                         <a
-                            href={`/student/survey/${token}`}
+                            href={localeHref('eu')}
                             aria-current={lang === 'eu' ? 'page' : undefined}
                         >
                             Euskara
                         </a>
                         <a
-                            href={`/en/student/survey/${token}`}
+                            href={localeHref('en')}
                             aria-current={lang === 'en' ? 'page' : undefined}
                         >
                             English
@@ -84,6 +99,7 @@ const { token, lang, context } = Astro.props;
                 }))}
                 studentId={context.person.studentId}
                 token={token}
+                codeTarget={codeTarget}
                 lang={lang}
             />
         </main>

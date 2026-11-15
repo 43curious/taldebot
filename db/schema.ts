@@ -1,4 +1,5 @@
 import type { ReflectionAssignment } from '../src/lib/reflectionQuestionnaire';
+import type { ProjectSurveySettings } from '../src/lib/projectQuestionnaires';
 import type {
     AssessmentValues,
     EntryProvenance,
@@ -140,6 +141,9 @@ export const projects = sqliteTable('projects', {
     >(),
     adminEmail: text('admin_email'),
     accessCode: text('access_code').unique(),
+    surveySettings: text('survey_settings', {
+        mode: 'json',
+    }).$type<ProjectSurveySettings>(),
 });
 
 export const classGroups = sqliteTable(

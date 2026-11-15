@@ -2,6 +2,16 @@ import type { ReflectionAssignment } from './reflectionQuestionnaire';
 import type { Question, QuestionAnswers } from './questionnaires';
 
 type Response = { studentId: number; answers: QuestionAnswers };
+export function reportsNonParticipation(
+    questions: Question[],
+    answers: QuestionAnswers,
+) {
+    const asked = questions.filter((q) => q.type === 'agreement');
+    return (
+        asked.length > 0 &&
+        asked.every((q) => answers[q.key] === 'did_not_participate')
+    );
+}
 const isRating = (value: unknown): value is number =>
     typeof value === 'number' &&
     Number.isInteger(value) &&

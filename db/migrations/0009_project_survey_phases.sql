@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `survey_settings` text;
