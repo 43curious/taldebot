@@ -3,6 +3,7 @@ import { InputError } from './input';
 import type { Allocation, FormationSnapshot } from './trackingTypes';
 
 export function formationMethodLabel(snapshot?: FormationSnapshot | null) {
+    if (!snapshot) return 'Sorkuntza-modu ezezaguna';
     return snapshot?.method === 'location'
         ? 'Ikasturteko herriaren arabera'
         : snapshot?.method === 'random'

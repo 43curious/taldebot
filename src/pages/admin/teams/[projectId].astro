@@ -20,14 +20,29 @@ import { scoredSkills } from '../../../lib/skills';
 import { teamMembers } from '../../../lib/projectData';
 
 const pid = Number(Astro.params.projectId);
-const selectedVersion =
-    Astro.url.searchParams.get('version') === 'v1' ? 'v1' : 'v2';
 if (!Number.isInteger(pid) || pid < 1)
     return Astro.redirect('/admin/dashboard');
 const project = await db.query.projects.findFirst({
     where: eq(projects.id, pid),
 });
 if (!project) return Astro.redirect('/admin/dashboard');
+const savedVersions = await db
+    .selectDistinct({ version: teams.algorithmVersion })
+    .from(teams)
+    .where(eq(teams.projectId, pid));
+const availableVersions = savedVersions
+    .map((row) => row.version)
+    .filter(
+        (version): version is 'v1' | 'v2' =>
+            version === 'v1' || version === 'v2',
+    );
+const requestedVersion = Astro.url.searchParams.get('version');
+const selectedVersion =
+    requestedVersion === 'v1' || requestedVersion === 'v2'
+        ? requestedVersion
+        : availableVersions.includes('v2')
+          ? 'v2'
+          : (availableVersions[0] ?? 'v2');
 const projectTeamsPromise = db.query.teams
     .findMany({
         where: and(
@@ -204,7 +219,7 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
             role="status"
             class="mb-4 text-sm text-slate-600"
         ></p>
-        {currentDraft && !archived && (
+        {currentDraft?.inputSnapshot && !archived && (
             <div class="teacher-toolbar mb-5">
                 <button
                     type="button"
@@ -223,10 +238,47 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
             </div>
         )}
         {currentDraft?.source === 'legacy-draft' && (
-            <p class="mb-4 text-xs text-amber-700">
-                Aurretiko zirriborroa da; ez dago berretsitzat hartuta. Berriro
-                sortu edo eskuz egokitu sarrerak erregistratzeko.
-            </p>
+            <section class="teacher-panel mb-5 p-4 sm:p-5">
+                <h2 class="text-sm">
+                    {adopted
+                        ? 'Aurretiko taldeak berrikusita'
+                        : 'Aurretik sortutako taldeak'}
+                </h2>
+                <p class="mt-2 text-sm text-slate-500">
+                    {adopted
+                        ? 'Talde hauen osaera ebaluaziorako gorde da.'
+                        : 'Aukeratu proiektuan benetan erabili zen banaketa. Ebaluazioak talde horiek eta kide berberak erabiliko ditu.'}
+                </p>
+                {availableVersions.length > 1 && (
+                    <nav
+                        class="teacher-tabs mt-3"
+                        aria-label="Gordetako taldeen banaketa"
+                    >
+                        {availableVersions.map((version) => (
+                            <a
+                                href={`?version=${version}`}
+                                aria-current={
+                                    version === selectedVersion
+                                        ? 'page'
+                                        : undefined
+                                }
+                            >
+                                {version === 'v1'
+                                    ? 'Aurretiko eredua'
+                                    : 'Egungo eredua'}
+                            </a>
+                        ))}
+                    </nav>
+                )}
+                {!adopted && !archived && (
+                    <a
+                        class="teacher-button teacher-button-primary mt-3"
+                        href={`/admin/teams/${pid}/reflection?legacy=${currentDraft.id}`}
+                    >
+                        Talde hauek ebaluatzeko erabili
+                    </a>
+                )}
+            </section>
         )}
         <details class="mb-6 print:hidden">
             <summary class="flex cursor-pointer items-center gap-2 text-sm text-slate-500">
@@ -572,23 +624,31 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
                     )}{' '}
                     · {confirmed.revision}. berrikuspena
                 </summary>
-                <p class="mt-2 text-xs text-slate-500">
-                    Sarrerak:{' '}
-                    {confirmed.inputSnapshot?.capturedAt
-                        ? new Date(
-                              confirmed.inputSnapshot.capturedAt,
-                          ).toLocaleString('eu-ES')
-                        : 'Aurretiko datuak'}{' '}
-                    · {formationMethodLabel(confirmed.inputSnapshot)}{' '}
-                    {confirmed.inputSnapshot?.method &&
-                    confirmed.inputSnapshot.method !== 'survey'
-                        ? ''
-                        : confirmed.inputSnapshot?.historyMode === 'variety'
-                          ? 'Kide berriak'
-                          : confirmed.inputSnapshot?.historyMode === 'familiar'
-                            ? 'Kide ezagunak'
-                            : 'Oreka'}
-                </p>
+                {confirmed.inputSnapshot ? (
+                    <p class="mt-2 text-xs text-slate-500">
+                        Sarrerak:{' '}
+                        {confirmed.inputSnapshot?.capturedAt
+                            ? new Date(
+                                  confirmed.inputSnapshot.capturedAt,
+                              ).toLocaleString('eu-ES')
+                            : 'Aurretiko datuak'}{' '}
+                        · {formationMethodLabel(confirmed.inputSnapshot)}{' '}
+                        {confirmed.inputSnapshot?.method &&
+                        confirmed.inputSnapshot.method !== 'survey'
+                            ? ''
+                            : confirmed.inputSnapshot?.historyMode === 'variety'
+                              ? 'Kide berriak'
+                              : confirmed.inputSnapshot?.historyMode ===
+                                  'familiar'
+                                ? 'Kide ezagunak'
+                                : 'Oreka'}
+                    </p>
+                ) : (
+                    <p class="mt-2 text-xs text-slate-500">
+                        Aurretik sortutako taldeen osaera irakasleak berrikusi
+                        du. Jatorrizko sorkuntzaren datuak ez daude gordeta.
+                    </p>
+                )}
                 {confirmed.inputSnapshot?.method === 'location' && (
                     <details class="mt-3">
                         <summary class="cursor-pointer text-xs text-slate-500">

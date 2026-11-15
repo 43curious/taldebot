@@ -7,7 +7,7 @@ import { isMaster } from '../../lib/access';
 import { isArchivedProject } from '../../lib/projectLifecycle';
 import { activateProjectEvaluation } from '../../lib/projectQuestionnaires';
 import { positiveId, InputError } from '../../lib/input';
-import { confirmedAssignments } from '../../../db/schema';
+import { confirmedAssignments, teams } from '../../../db/schema';
 import { inArray } from 'drizzle-orm';
 
 let phaseError = '';
@@ -32,7 +32,7 @@ if (Astro.request.method === 'POST') {
 
 const adminUser = (await Astro.session?.get<string>('adminUser')) || 'Admin';
 const allStats = await loadDashboard(db, Astro.locals.teacherAccess);
-const [assignments, activeSurveys] = await Promise.all([
+const [assignments, activeSurveys, savedTeams] = await Promise.all([
     db.query.confirmedAssignments.findMany({
         where: inArray(
             confirmedAssignments.projectId,
@@ -48,6 +48,15 @@ const [assignments, activeSurveys] = await Promise.all([
                 : [],
         ),
     ),
+    db
+        .selectDistinct({ projectId: teams.projectId })
+        .from(teams)
+        .where(
+            inArray(
+                teams.projectId,
+                allStats.map((p) => p.id),
+            ),
+        ),
 ]);
 const showArchived = Astro.url.searchParams.get('archived') === '1';
 const projectStats = allStats
@@ -64,6 +73,9 @@ const projectStats = allStats
             active,
             evaluation,
             hasAssignment: assignments.some((a) => a.projectId === project.id),
+            hasSavedTeams: savedTeams.some(
+                (team) => team.projectId === project.id,
+            ),
             totalStudents: active?.total ?? project.totalStudents,
             completedStudents: active?.completed ?? project.completedStudents,
             percentage: active
@@ -269,6 +281,14 @@ const feedback = new Map([
                                             >
                                                 Ebaluazioaren emaitzak
                                             </a>
+                                        ) : !project.hasAssignment &&
+                                          project.hasSavedTeams ? (
+                                            <a
+                                                class="teacher-button"
+                                                href={`/admin/teams/${project.id}`}
+                                            >
+                                                Ebaluazioa prestatu
+                                            </a>
                                         ) : (
                                             <form method="POST">
                                                 <input
@@ -310,12 +330,13 @@ const feedback = new Map([
                                             Galderak editatu →
                                         </a>
                                     </div>
-                                    {!project.hasAssignment && (
-                                        <p class="mt-1 text-xs text-slate-500">
-                                            Berretsi taldeak ebaluazioa aktibatu
-                                            aurretik.
-                                        </p>
-                                    )}
+                                    {!project.hasAssignment &&
+                                        !project.hasSavedTeams && (
+                                            <p class="mt-1 text-xs text-slate-500">
+                                                Berretsi taldeak ebaluazioa
+                                                aktibatu aurretik.
+                                            </p>
+                                        )}
                                     {project.evaluation && (
                                         <p class="mt-1 text-xs text-slate-500">
                                             Kode bera · izen bera · egokitutako

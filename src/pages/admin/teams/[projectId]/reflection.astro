@@ -11,6 +11,7 @@ import { degrees, surveyCollections } from '../../../../../db/schema';
 import { classFilter, isMaster } from '../../../../lib/access';
 import {
     reviewReflection,
+    reviewLegacyReflection,
     launchReflection,
 } from '../../../../lib/reflections';
 import { reflectionQuestions } from '../../../../lib/reflectionQuestionnaire';
@@ -32,7 +33,17 @@ if (Astro.request.method === 'POST') {
             );
         const surveyId = await launchReflection(db, access, {
             projectId: id.data,
-            assignmentId: Number(submitted.get('assignmentId')),
+            assignmentId: submitted.has('assignmentId')
+                ? Number(submitted.get('assignmentId'))
+                : undefined,
+            legacyDraftId: submitted.has('legacyDraftId')
+                ? Number(submitted.get('legacyDraftId'))
+                : undefined,
+            expectedAssignmentId: submitted.has('legacyDraftId')
+                ? submitted.get('expectedAssignmentId')
+                    ? Number(submitted.get('expectedAssignmentId'))
+                    : null
+                : undefined,
             classId: Number(submitted.get('classId')),
             launchKey: String(submitted.get('launchKey') || ''),
             rubric:
@@ -48,21 +59,37 @@ if (Astro.request.method === 'POST') {
                 : 'Ezin izan da balorazioa hasi.';
     }
 }
-let review: Awaited<ReturnType<typeof reviewReflection>>;
+let review:
+    | Awaited<ReturnType<typeof reviewReflection>>
+    | Awaited<ReturnType<typeof reviewLegacyReflection>>;
 try {
-    review = await reviewReflection(
-        db,
-        access,
-        id.data,
-        submitted
-            ? positiveId.parse(submitted.get('assignmentId'))
-            : Astro.url.searchParams.has('assignment')
-              ? positiveId.parse(Astro.url.searchParams.get('assignment'))
-              : undefined,
-    );
+    const legacyId =
+        submitted?.get('legacyDraftId') ?? Astro.url.searchParams.get('legacy');
+    review = legacyId
+        ? await reviewLegacyReflection(
+              db,
+              access,
+              id.data,
+              positiveId.parse(legacyId),
+          )
+        : await reviewReflection(
+              db,
+              access,
+              id.data,
+              submitted
+                  ? positiveId.parse(submitted.get('assignmentId'))
+                  : Astro.url.searchParams.has('assignment')
+                    ? positiveId.parse(Astro.url.searchParams.get('assignment'))
+                    : undefined,
+          );
 } catch (caught) {
     return routeError(caught);
 }
+const assignment = review.assignment;
+const legacyDraft = review.draft;
+const reviewedAssignment =
+    assignment ??
+    review.revisions.find((row) => row.draftId === legacyDraft?.id);
 const [allClasses, allDegrees, collections] = await Promise.all([
     db.query.classes.findMany({ where: classFilter(review.access) }),
     db.query.degrees.findMany({
@@ -91,7 +118,7 @@ const scope = selectClassScope(
 const launchKey = String(submitted?.get('launchKey') || randomUUID());
 const openCollection = collections.find(
     (collection) =>
-        collection.assignmentId === review.assignment.id &&
+        collection.assignmentId === reviewedAssignment?.id &&
         !collection.closedAt,
 );
 const archived = isArchivedProject(review.project);
@@ -103,7 +130,7 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
 <AdminLayout title="Talde-lanaren balorazioa">
     <section class="teacher-page mx-auto max-w-4xl">
         <a
-            href={`/admin/teams/${id.data}`}
+            href={`/admin/teams/${id.data}${legacyDraft ? `?version=${legacyDraft.algorithmVersion}` : ''}`}
             class="mb-4 inline-flex min-h-11 items-center text-sm text-slate-500"
         >
             ← Jardueraren taldeak
@@ -154,41 +181,71 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                 elkarlana frogatzen. Geroagoko talde- edo zerrenda-aldaketek ez
                 dituzte erantzunak beste talde batera eramango.
             </p>
+            {legacyDraft && (
+                <aside class="teacher-panel mb-5 p-4 text-sm text-slate-600">
+                    <p class="font-medium text-slate-800">
+                        Aurretik sortutako taldeak erabiliko dira
+                    </p>
+                    <p class="mt-2">
+                        Taldeak eta kideak mantenduko dira. Ebaluazioa
+                        aktibatzean, gaurko datarekin jasoko da zure berrespena.
+                        Jatorrizko sorkuntzaren datuak ezezagun gisa mantenduko
+                        dira.
+                    </p>
+                    <a
+                        href={`/admin/monitor/${id.data}/questions?phase=reflection`}
+                        class="mt-2 inline-flex min-h-11 items-center text-teal-700"
+                    >
+                        Ebaluazioaren galderak editatu →
+                    </a>
+                </aside>
+            )}
             <ClassSelector
                 degrees={allDegrees}
                 scope={scope}
-                hiddenFields={{ assignment: String(review.assignment.id) }}
+                hiddenFields={
+                    legacyDraft
+                        ? { legacy: String(legacyDraft.id) }
+                        : { assignment: String(assignment!.id) }
+                }
             />
-            <form method="GET" class="mb-5 space-y-3">
-                <input type="hidden" name="degree" value={scope.degree} />
-                <input
-                    type="hidden"
-                    name="class"
-                    value={scope.selectedClass?.id}
-                />
-                <label class="teacher-label">
-                    Berrikusiko den berretsitako esleipena
-                    <select name="assignment">
-                        {review.revisions.map((revision) => (
-                            <option
-                                value={revision.id}
-                                selected={revision.id === review.assignment.id}
-                            >
-                                {revision.revision}. berrikuspena ·{' '}
-                                {new Date(revision.confirmedAt).toLocaleString(
-                                    'eu-ES',
-                                )}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <button class="teacher-button">Esleipena berrikusi</button>
-            </form>
+            {assignment && (
+                <form method="GET" class="mb-5 space-y-3">
+                    <input type="hidden" name="degree" value={scope.degree} />
+                    <input
+                        type="hidden"
+                        name="class"
+                        value={scope.selectedClass?.id}
+                    />
+                    <label class="teacher-label">
+                        Berrikusiko den berretsitako esleipena
+                        <select name="assignment">
+                            {review.revisions.map((revision) => (
+                                <option
+                                    value={revision.id}
+                                    selected={revision.id === assignment.id}
+                                >
+                                    {revision.revision}. berrikuspena ·{' '}
+                                    {new Date(
+                                        revision.confirmedAt,
+                                    ).toLocaleString('eu-ES')}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <button class="teacher-button">Esleipena berrikusi</button>
+                </form>
+            )}
             <p class="mb-3 text-xs text-slate-500">
-                {review.assignment.revision}. berrikuspena ·{' '}
-                {new Date(review.assignment.confirmedAt).toLocaleString(
-                    'eu-ES',
-                )}{' '}
+                {assignment
+                    ? `${assignment.revision}. berrikuspena`
+                    : legacyDraft?.algorithmVersion === 'v1'
+                      ? 'Aurretiko eredua'
+                      : 'Egungo eredua'}{' '}
+                ·{' '}
+                {new Date(
+                    assignment?.confirmedAt ?? legacyDraft!.createdAt,
+                ).toLocaleString('eu-ES')}{' '}
                 · {review.people.length} ikasle
             </p>
             <div class="mb-5 divide-y divide-slate-100">
@@ -200,7 +257,7 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                                 .filter((m) => m.teamNumber === number)
                                 .map(
                                     (m) =>
-                                        review.assignment.inputSnapshot?.inputs.find(
+                                        assignment?.inputSnapshot?.inputs.find(
                                             (p) => p.studentId === m.studentId,
                                         )?.name ??
                                         review.people.find(
@@ -276,11 +333,26 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                     ) : (
                         <ReflectionRubricFields submitted={submitted} />
                     )}
-                    <input
-                        type="hidden"
-                        name="assignmentId"
-                        value={review.assignment.id}
-                    />
+                    {legacyDraft ? (
+                        <>
+                            <input
+                                type="hidden"
+                                name="legacyDraftId"
+                                value={legacyDraft.id}
+                            />
+                            <input
+                                type="hidden"
+                                name="expectedAssignmentId"
+                                value={review.revisions[0]?.id ?? ''}
+                            />
+                        </>
+                    ) : (
+                        <input
+                            type="hidden"
+                            name="assignmentId"
+                            value={assignment!.id}
+                        />
+                    )}
                     <input
                         type="hidden"
                         name="classId"
@@ -300,10 +372,19 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                             galdera-sorta berrikusi ditut. Balorazioa{' '}
                             {scope.selectedClass.name} klasearen Inkestak
                             zerrendan gordeko da.
+                            {legacyDraft &&
+                                ' Hauek dira proiektuan erabili diren taldeak.'}
+                            {legacyDraft &&
+                                review.revisions[0] &&
+                                review.revisions[0].draftId !==
+                                    legacyDraft.id &&
+                                ' Egungo esleipena ordezkatuko da; aurrekoa historian mantenduko da.'}
                         </span>
                     </label>
                     <button class="teacher-button teacher-button-primary">
-                        Balorazioa hasi
+                        {legacyDraft
+                            ? 'Talde hauek erabili eta ebaluazioa aktibatu'
+                            : 'Balorazioa hasi'}
                     </button>
                     <p class="text-xs text-slate-500">
                         Esleipen honen balorazio irekiak jarraituko du. Itxi

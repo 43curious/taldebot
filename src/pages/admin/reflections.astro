@@ -12,6 +12,8 @@ import {
     surveyCollections,
     surveyParticipants,
     surveyResponses,
+    teamDrafts,
+    teams,
 } from '../../../db/schema';
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { classFilter, isMaster, projectFilter } from '../../lib/access';
@@ -41,7 +43,7 @@ const scope = selectClassScope(
     allClasses.map((row) => ({ ...row, studentCount: 0 })),
     Astro.url.searchParams,
 );
-const [collections, assignments, members] = await Promise.all([
+const [collections, assignments, members, legacyDrafts] = await Promise.all([
     db.query.surveyCollections.findMany({
         where: and(
             eq(surveyCollections.kind, 'reflection'),
@@ -66,6 +68,28 @@ const [collections, assignments, members] = await Promise.all([
                 : inArray(enrollments.id, []),
             isNull(enrollments.endedAt),
         ),
+    }),
+    db.query.teamDrafts.findMany({
+        where: and(
+            eq(teamDrafts.source, 'legacy-draft'),
+            inArray(
+                teamDrafts.projectId,
+                projects.map((p) => p.id),
+            ),
+            inArray(
+                teamDrafts.id,
+                db
+                    .select({ id: teams.draftId })
+                    .from(teams)
+                    .where(
+                        inArray(
+                            teams.projectId,
+                            projects.map((p) => p.id),
+                        ),
+                    ),
+            ),
+        ),
+        columns: { projectId: true, allocation: true },
     }),
 ]);
 const [assignmentPeople, audience, responses] = await Promise.all([
@@ -99,13 +123,27 @@ const [assignmentPeople, audience, responses] = await Promise.all([
 const ready = projects.filter((project) => {
     if (!scope.selectedClass) return false;
     const assignment = assignments.find((a) => a.projectId === project.id);
+    const legacy = legacyDrafts.filter(
+        (draft) => draft.projectId === project.id,
+    );
+    const inClass =
+        project.audienceSnapshot?.classId === scope.selectedClass.id;
     return (
-        assignment &&
         !isArchivedProject(project) &&
-        (project.audienceSnapshot?.classId === scope.selectedClass?.id ||
-            assignmentPeople.some((m) => m.assignmentId === assignment.id)) &&
+        (assignment
+            ? inClass ||
+              assignmentPeople.some((m) => m.assignmentId === assignment.id)
+            : legacy.some(
+                  (draft) =>
+                      inClass ||
+                      draft.allocation.some((team) =>
+                          team.studentIds.some((id) =>
+                              members.some((member) => member.studentId === id),
+                          ),
+                      ),
+              )) &&
         !collections.some(
-            (c) => c.assignmentId === assignment.id && !c.closedAt,
+            (c) => c.assignmentId === assignment?.id && !c.closedAt,
         )
     );
 });
@@ -130,7 +168,7 @@ const ready = projects.filter((project) => {
             <div class="mt-4 divide-y divide-slate-100">
                 {ready.map((project) => (
                     <a
-                        href={`/admin/teams/${project.id}/reflection?${new URLSearchParams({ degree: scope.degree, class: String(scope.selectedClass?.id ?? '') })}`}
+                        href={`/admin/teams/${project.id}${assignments.some((a) => a.projectId === project.id) ? '/reflection' : ''}?${new URLSearchParams({ degree: scope.degree, class: String(scope.selectedClass?.id ?? '') })}`}
                         class="flex min-h-11 flex-wrap items-center justify-between gap-3 py-3 text-sm"
                     >
                         <span class="font-medium text-slate-800">

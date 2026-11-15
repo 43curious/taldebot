@@ -82,6 +82,8 @@ Aurreko fasean **Gorde eta erabili** aukerak proiektuaren kodeari lotzen dizkio 
 
 ## Proiektu osteko talde-balorazioa
 
+Aurretik sortutako taldeekin ez da berriro kalkulatu behar. Arbelean **Ebaluazioa prestatu** hautatu, eta taldeen orrian aukeratu proiektuan erabili zen banaketa, hainbat badaude. Sakatu **Talde hauek ebaluatzeko erabili**, berrikusi kideak eta galderak, eta aktibatu ebaluazioa. Taldeen osaera mantenduko da; gaurko datarekin jasoko da zure berrespena, jatorrizko sorkuntzaren daturik asmatu gabe. Aurreko beste esleipen bat badago, haren ordezkapena berretsi behar da eta historia mantenduko da.
+
 Arbelean, taldeak berretsi ondoren, sakatu **Ebaluazioa aktibatu**. Ikasleak hasierako orrira itzuliko dira, **kode bera** sartu eta beren izena berriro aukeratuko dute. Aurreko inkesta beteta egoteak ez du ebaluazioa oztopatzen. Bere taldearen galderak bakarrik jasoko ditu ikasleak. Arbeleko bete-mailak uneko fasearen erantzunak erakusten ditu.
 
 Lana amaitzean, aukeratu proiektua alboko **Balorazioak** atalean. Jardueraren talde edo jarraipen orritik ere ireki daiteke **Talde-lanaren balorazioa**. Taldeak berretsita egon behar dira; ez da prestaketa-inkestarik behar. **Balorazioa prestatu** atalean berrikusi gradua/klasea, berretsitako berrikuspena, data, taldeak eta galdera-sorta. Taldeak aldatu badira, hautatu berrikusi nahi duzun aurreko berrikuspena. **Balorazioa hasi** zuk esplizituki sakatu behar duzu; ez da automatikoki irekitzen. Aukeratu auto- eta koebaluazioaren irizpideak: ardura, ekarpena, entzutea/lankidetza eta ekimena. Hautatutako pisuen baturak %100 izan behar du; hasieran %25 du bakoitzak. Esleipena, audientzia, galderak eta pisuak finkatuta geratzen dira.

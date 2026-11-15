@@ -17,6 +17,7 @@ import { standardQuestions } from '../questionnaires';
 import {
     launchReflection,
     reviewReflection,
+    reviewLegacyReflection,
     reflectionDistributions,
     studentReflections,
 } from '../reflections';
@@ -184,6 +185,305 @@ async function launched(s: Awaited<ReturnType<typeof setup>>) {
     const id = await launchReflection(s.db, s.access, input);
     return { id, input, assignment };
 }
+
+async function legacyDraft(
+    s: Awaited<ReturnType<typeof setup>>,
+    draftId = s.draft.id,
+) {
+    await s.db
+        .update(schema.teamDrafts)
+        .set({
+            source: 'legacy-draft',
+            inputSnapshot: null,
+            createdAt: '2024-03-01T09:00:00Z',
+        })
+        .where(eq(schema.teamDrafts.id, draftId));
+    return s.db.query.teamDrafts.findFirst({
+        where: eq(schema.teamDrafts.id, draftId),
+    });
+}
+
+it('uses saved legacy teams for evaluation without regeneration, changing membership or inventing formation inputs', async () => {
+    const s = await setup();
+    const draft = (await legacyDraft(s))!;
+    const before = await s.db.query.teams.findMany();
+    const participants = await s.db.query.students.findMany();
+    await s.db
+        .update(schema.students)
+        .set({ isExcluded: true })
+        .where(eq(schema.students.id, participants[0].id));
+    const [late] = await s.db
+        .insert(schema.studentRecords)
+        .values({ name: 'Geroago gehitutakoa' })
+        .returning();
+    await s.db
+        .insert(schema.enrollments)
+        .values({
+            studentId: late.id,
+            classId: s.group.id,
+            className: s.group.name,
+            year: 2,
+            academicPeriod: '2026-2027',
+            source: 'test',
+        });
+    await s.db
+        .insert(schema.students)
+        .values({
+            projectId: s.project.id,
+            studentRecordId: late.id,
+            name: late.name,
+        });
+    const review = await reviewLegacyReflection(
+        s.db,
+        s.access,
+        s.project.id,
+        draft.id,
+    );
+    expect(review.members.map((m) => m.studentId).sort()).toEqual(
+        s.people.map((p) => p.id).sort(),
+    );
+    expect(await s.db.query.confirmedAssignments.findMany()).toHaveLength(0);
+    const input = {
+        projectId: s.project.id,
+        legacyDraftId: draft.id,
+        expectedAssignmentId: null,
+        classId: s.group.id,
+        launchKey: randomUUID(),
+    };
+    const id = await launchReflection(s.db, s.access, input);
+    expect(await launchReflection(s.db, s.access, input)).toBe(id);
+    const assignments = await s.db.query.confirmedAssignments.findMany();
+    expect(assignments).toHaveLength(1);
+    expect(assignments[0]).toMatchObject({
+        allocation: draft.allocation,
+        inputSnapshot: null,
+        draftId: draft.id,
+        confirmedBy: s.teacher.id,
+    });
+    expect(assignments[0].confirmedAt).not.toBe(draft.createdAt);
+    expect(await s.db.query.teams.findMany()).toEqual(before);
+    expect(
+        await s.db.query.teamDrafts.findFirst({
+            where: eq(schema.teamDrafts.id, draft.id),
+        }),
+    ).toEqual(draft);
+    const context = await requireSurvey(s.db, s.access, id);
+    expect(
+        context.survey.assignmentSnapshot?.teams.map((team) => ({
+            teamNumber: team.teamNumber,
+            ids: team.members.map((m) => m.studentId),
+        })),
+    ).toEqual(
+        s.allocation.map((team) => ({
+            teamNumber: team.teamNumber,
+            ids: team.studentIds,
+        })),
+    );
+    expect(context.audience).toHaveLength(s.people.length);
+    expect(
+        (await codeSurveyAudience(s.db, s.project.accessCode!)).survey.id,
+    ).toBe(id);
+    await expect(
+        submitCollectionSurvey(
+            s.db,
+            {
+                accessCode: s.project.accessCode!,
+                surveyId: id,
+                studentId: s.people[0].id,
+            },
+            { peer_responsibility: { [s.people[3].id]: 5 } },
+            true,
+        ),
+    ).rejects.toThrow();
+    await submitCollectionSurvey(
+        s.db,
+        {
+            accessCode: s.project.accessCode!,
+            surveyId: id,
+            studentId: s.people[0].id,
+        },
+        { peer_responsibility: { [s.people[1].id]: 4 } },
+        true,
+    );
+    expect(await s.db.query.surveyResponses.findMany()).toHaveLength(1);
+});
+
+it('adopts only the explicitly reviewed legacy version and rolls back adoption when launching fails', async () => {
+    const s = await setup();
+    const previous = await s.confirm();
+    const alternate = [
+        {
+            teamNumber: 1,
+            studentIds: [s.people[0].id, s.people[3].id, s.people[4].id],
+            justification: 'Aurretiko banaketa',
+        },
+        {
+            teamNumber: 2,
+            studentIds: [s.people[1].id, s.people[2].id, s.people[5].id],
+            justification: 'Aurretiko banaketa',
+        },
+    ];
+    const generated = await createManualDraft(
+        s.db,
+        s.access,
+        s.project.id,
+        'v1',
+        2,
+        alternate,
+    );
+    const draft = (await legacyDraft(s, generated.id))!;
+    const stored = await s.db.query.teams.findMany();
+    const input = {
+        projectId: s.project.id,
+        legacyDraftId: draft.id,
+        expectedAssignmentId: previous.id,
+        classId: s.group.id,
+        launchKey: randomUUID(),
+    };
+    await expect(
+        launchReflection(s.db, s.access, {
+            ...input,
+            expectedAssignmentId: null,
+        }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+        launchReflection(s.db, s.access, { ...input, classId: 99999 }),
+    ).rejects.toThrow();
+    expect(await s.db.query.confirmedAssignments.findMany()).toEqual([
+        previous,
+    ]);
+    expect(await s.db.query.assignmentMembers.findMany()).toHaveLength(
+        s.people.length,
+    );
+    expect(await s.db.query.surveyCollections.findMany()).toHaveLength(0);
+    const id = await launchReflection(s.db, s.access, input);
+    expect(await s.db.query.teams.findMany()).toEqual(stored);
+    const context = await requireSurvey(s.db, s.access, id);
+    expect(context.survey.assignmentSnapshot?.id).not.toBe(previous.id);
+    expect(
+        context.survey.assignmentSnapshot?.teams.map((team) =>
+            team.members.map((m) => m.studentId),
+        ),
+    ).toEqual(alternate.map((team) => team.studentIds));
+    const retained = await s.db.query.confirmedAssignments.findFirst({
+        where: eq(schema.confirmedAssignments.id, previous.id),
+    });
+    expect(retained?.allocation).toEqual(previous.allocation);
+    expect(retained?.supersededAt).toBeTruthy();
+});
+
+it('requires closing an existing evaluation before adopting another legacy distribution', async () => {
+    const s = await setup();
+    const { id, assignment } = await launched(s);
+    const other = await createManualDraft(
+        s.db,
+        s.access,
+        s.project.id,
+        'v1',
+        2,
+        s.allocation,
+    );
+    await legacyDraft(s, other.id);
+    await expect(
+        launchReflection(s.db, s.access, {
+            projectId: s.project.id,
+            legacyDraftId: other.id,
+            expectedAssignmentId: assignment.id,
+            classId: s.group.id,
+            launchKey: randomUUID(),
+        }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await s.db.query.confirmedAssignments.findMany()).toEqual([
+        assignment,
+    ]);
+    expect(
+        (await codeSurveyAudience(s.db, s.project.accessCode!)).survey.id,
+    ).toBe(id);
+});
+
+it.each([
+    'ambiguous',
+    'foreign',
+    'duplicate',
+    'stale',
+    'archived',
+    'unauthorized',
+] as const)(
+    'rejects %s legacy adoption without changing saved groups or history',
+    async (failure) => {
+        const s = await setup();
+        await legacyDraft(s);
+        const stored = await s.db.query.teams.findMany();
+        if (failure === 'ambiguous')
+            await s.db
+                .update(schema.studentRecords)
+                .set({ needsReview: true })
+                .where(eq(schema.studentRecords.id, s.people[0].id));
+        if (failure === 'foreign') {
+            const [other] = await s.db
+                .insert(schema.projects)
+                .values({ name: 'Beste proiektua', projectType: 'balanced' })
+                .returning();
+            const [participant] = await s.db
+                .insert(schema.students)
+                .values({
+                    projectId: other.id,
+                    studentRecordId: s.people[0].id,
+                    name: s.people[0].name,
+                })
+                .returning();
+            await s.db
+                .update(schema.teams)
+                .set({
+                    memberIds: [
+                        participant.id,
+                        ...stored[0].memberIds.slice(1),
+                    ],
+                })
+                .where(eq(schema.teams.id, stored[0].id));
+        }
+        if (failure === 'duplicate')
+            await s.db
+                .update(schema.teams)
+                .set({
+                    memberIds: [
+                        stored[0].memberIds[0],
+                        ...stored[1].memberIds.slice(1),
+                    ],
+                })
+                .where(eq(schema.teams.id, stored[1].id));
+        if (failure === 'stale')
+            await createManualDraft(
+                s.db,
+                s.access,
+                s.project.id,
+                'v2',
+                2,
+                s.allocation,
+            );
+        if (failure === 'archived')
+            await archiveProject(s.db, s.access, s.project.id);
+        const before = await s.db.query.teams.findMany();
+        const access =
+            failure === 'unauthorized'
+                ? await teachingAccess(s.db, s.other)
+                : s.access;
+        await expect(
+            launchReflection(s.db, access, {
+                projectId: s.project.id,
+                legacyDraftId: s.draft.id,
+                expectedAssignmentId: null,
+                classId: s.group.id,
+                launchKey: randomUUID(),
+            }),
+        ).rejects.toThrow();
+        expect(await s.db.query.teams.findMany()).toEqual(before);
+        expect(await s.db.query.confirmedAssignments.findMany()).toHaveLength(
+            0,
+        );
+        expect(await s.db.query.surveyCollections.findMany()).toHaveLength(0);
+    },
+);
 
 it('uses the same project code for configurable preparation and confirmed-team evaluation, freezing each collected version', async () => {
     const s = await setup();
