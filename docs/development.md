@@ -21,6 +21,10 @@ Ireki garapen-zerbitzariak adierazitako tokiko helbidea eta erabili **Admin Sarb
 
 `--local` helburuak tokiko datu-basea aukeratzen du esplizituki. Aplikazioaren garapen-zerbitzarirako ere mantendu urruneko konexio-eremuak hutsik. Posta-zerbitzurik konfiguratu gabe, jakinarazpenak simulatu egiten dira.
 
+`TURSO_CONNECTION_URL` konfiguratuta badago, aplikazioak urruneko datu-basea erabiltzen du, garapen moduan ere. `db:migrate -- --local` komandoak ez du datu-base hori eguneratzen. Eskema berria erabiltzen duen kodea abiarazi aurretik, egiaztatu aplikazioak erabiltzen duen helburua eta aplikatu falta diren migrazioak helburu horretan, babeskopia egin ondoren.
+
+Adibidez, `0009_project_survey_phases.sql` migrazioa urruneko datu-basean falta bada, loginak funtziona dezake baina dashboardak 500 eman. `survey_settings` irakurtzean JSON errore bat ere ager daiteke, zutabea oraindik ez dagoelako. Ez aldatu proiektuen erregistroak edo kredentzialak: eguneratu eskema dagokion datu-basean. Ikusi beheko argitalpenaren mugak urruneko migrazioetarako.
+
 ## Fikziozko datuak
 
 ```sh
