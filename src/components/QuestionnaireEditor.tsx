@@ -16,17 +16,28 @@ interface Props {
 const description = (q: Question) =>
     q.type === 'skill'
         ? 'Autoebaluazioa · 1–10'
-        : q.type === 'self-rating'
-          ? 'Auto- eta koebaluazioa · 1–5'
-          : q.type === 'agreement'
-            ? 'Taldearen balorazioa · 1–5'
-            : q.type === 'preference'
-              ? 'Taldekideak aukeratu'
-              : q.type === 'text' || q.type === 'reflection-text'
-                ? 'Erantzun irekia · aukerakoa'
-                : q.type === 'reflection-choice'
-                  ? 'Bai / ez / erantzunik gabe'
-                  : 'Kide bakoitzari buruzko galdera';
+        : q.type === 'self-score'
+          ? 'Auto- eta koebaluazioa · 1–10'
+          : q.type === 'peer-score'
+            ? 'Kide bakoitzaren ekarpena · 1–10'
+            : q.type === 'self-rating'
+              ? 'Auto- eta koebaluazioa · 1–5'
+              : q.type === 'agreement'
+                ? 'Taldearen balorazioa · 1–5'
+                : q.type === 'preference'
+                  ? 'Taldekideak aukeratu'
+                  : q.type === 'text' || q.type === 'reflection-text'
+                    ? 'Erantzun irekia · aukerakoa'
+                    : q.type === 'reflection-choice'
+                      ? 'Bai / ez / erantzunik gabe'
+                      : 'Kide bakoitzari buruzko galdera';
+const isPeerQuestion = (q: Question) =>
+    q.type === 'peer-rating' || q.type === 'peer-score';
+const isPair = (self: Question, peer: Question) =>
+    (self.type === 'self-score' && peer.type === 'peer-score') ||
+    (self.type === 'self-rating' &&
+        peer.type === 'peer-rating' &&
+        self.criterion === peer.criterion);
 
 export default function QuestionnaireEditor({
     id,
@@ -56,20 +67,14 @@ export default function QuestionnaireEditor({
     }
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
-    const items = questions.filter((q) => q.type !== 'peer-rating');
+    const items = questions.filter((q) => !isPeerQuestion(q));
     const current = questions.find((q) => q.key === selected);
-    const peer =
-        current?.type === 'self-rating'
-            ? questions.find(
-                  (q) =>
-                      q.type === 'peer-rating' &&
-                      q.criterion === current.criterion,
-              )
-            : undefined;
+    const peer = current
+        ? questions.find((q) => isPair(current, q))
+        : undefined;
     const library = availableQuestions.filter(
         (q) =>
-            q.type !== 'peer-rating' &&
-            !questions.some((item) => item.key === q.key),
+            !isPeerQuestion(q) && !questions.some((item) => item.key === q.key),
     );
     const weights = questions
         .filter((q) => q.type === 'self-rating')
@@ -88,26 +93,13 @@ export default function QuestionnaireEditor({
             ),
         );
     function add(question: Question) {
-        const paired =
-            question.type === 'self-rating'
-                ? availableQuestions.filter(
-                      (q) =>
-                          q.type === 'peer-rating' &&
-                          q.criterion === question.criterion,
-                  )
-                : [];
+        const paired = availableQuestions.filter((q) => isPair(question, q));
         setQuestions((rows) => [...rows, question, ...paired]);
         selectQuestion(question.key);
     }
     function remove(question: Question) {
         const remaining = questions.filter(
-            (q) =>
-                q.key !== question.key &&
-                !(
-                    question.type === 'self-rating' &&
-                    q.type === 'peer-rating' &&
-                    q.criterion === question.criterion
-                ),
+            (q) => q.key !== question.key && !isPair(question, q),
         );
         setQuestions(remaining);
         if (selected === question.key) setSelected(remaining[0]?.key ?? '');
@@ -124,12 +116,7 @@ export default function QuestionnaireEditor({
                 const question = questions.find((q) => q.key === itemKey)!;
                 return [
                     question,
-                    ...questions.filter(
-                        (q) =>
-                            question.type === 'self-rating' &&
-                            q.type === 'peer-rating' &&
-                            q.criterion === question.criterion,
-                    ),
+                    ...questions.filter((q) => isPair(question, q)),
                 ];
             }),
         );
@@ -378,7 +365,8 @@ export default function QuestionnaireEditor({
                             </h2>
                             {wording(
                                 current,
-                                current.type === 'self-rating'
+                                current.type === 'self-rating' ||
+                                    current.type === 'self-score'
                                     ? 'Norberari galdetuko zaiona'
                                     : 'Ikasleari galdetuko zaiona',
                                 'eu',

@@ -108,6 +108,18 @@ const back = parsed.success
                     teacherReturn={back}
                     initialEmail={context.email}
                     initialPreferences={context.initialPreferences}
+                    initialAssessment={
+                        'reflectionAssignment' in context &&
+                        context.reflectionAssignment
+                            ? context.reflectionAssignment.teams
+                                  .flatMap((team) => team.members)
+                                  .find(
+                                      (member) =>
+                                          member.studentId ===
+                                          context.studentId,
+                                  )?.initialAssessment
+                            : undefined
+                    }
                 />
             </>
         ) : (

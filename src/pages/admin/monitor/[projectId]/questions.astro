@@ -5,7 +5,8 @@ import QuestionnaireEditor from '../../../../components/QuestionnaireEditor';
 import { db } from '../../../../lib/db';
 import { projectQuestionContext } from '../../../../lib/projectQuestionnaires';
 import { standardQuestions } from '../../../../lib/questionnaires';
-import { reflectionQuestions } from '../../../../lib/reflectionQuestionnaire';
+import { moduleEvaluationQuestions } from '../../../../lib/moduleEvaluation';
+import { preparationQuestions } from '../../../../lib/evaluationPreparation';
 import {
     responses,
     surveyResponses,
@@ -58,14 +59,15 @@ const locked =
     phase === 'preparation' &&
     Boolean(legacyResponse || collected || active?.kind === 'reflection');
 const catalogue =
-    phase === 'reflection' ? reflectionQuestions() : standardQuestions();
+    phase === 'reflection'
+        ? moduleEvaluationQuestions(await preparationQuestions(db, project))
+        : standardQuestions();
 const questions =
     phase === 'reflection'
-        ? (project.surveySettings?.reflectionQuestions ??
-          (active?.kind === 'reflection'
-              ? activeVersion?.questions
-              : undefined) ??
-          catalogue)
+        ? moduleEvaluationQuestions(
+              catalogue,
+              project.surveySettings?.reflectionQuestions,
+          )
         : active?.kind === 'preparation'
           ? (activeVersion?.questions ?? catalogue)
           : (project.surveySettings?.preparationQuestions ??
@@ -111,7 +113,7 @@ const questions =
             {locked
                 ? 'Fase honetako galderak finkatuta daude: erantzunak jaso dira edo ebaluazioa hasi da. Aurreko erantzunak eta galderak mantentzen dira.'
                 : phase === 'reflection'
-                  ? 'Editatu taldeari, norberari eta taldekideei egingo zaizkien galderak. Ebaluazioa arbelean aktibatuko duzu; ikasleek kode bera erabiliko dute.'
+                  ? 'Lehen zatian hasierako gaitasunak berriz baloratzen dira, bilakaera ikusteko. Ondoren, norberaren eta taldekideen ekarpena baloratzen da 1etik 10era. Editatu azalpenak eta galderak; ebaluazioa arbelean aktibatuko duzu.'
                   : 'Aukeratu galdera bat eta idatzi zuzenean. Gehitu behar dituzunak eta kendu soberakoak. Gordetzean, ikasleek kode berarekin ikusiko dituzte galdera hauek.'}
         </p>
         {phase === 'reflection' &&

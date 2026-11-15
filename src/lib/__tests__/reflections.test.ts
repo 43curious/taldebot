@@ -44,6 +44,11 @@ import {
 } from '../projectLifecycle';
 import { surveyExportRows } from '../surveyExport';
 import { reflectionSummary } from '../reflectionSummary';
+import { defaultRubric } from '../reflectionRubric';
+import {
+    moduleEvaluationQuestions,
+    moduleEvaluationSummary,
+} from '../moduleEvaluation';
 import {
     activateProjectEvaluation,
     saveProjectQuestions,
@@ -181,6 +186,7 @@ async function launched(s: Awaited<ReturnType<typeof setup>>) {
         assignmentId: assignment.id,
         classId: s.group.id,
         launchKey: randomUUID(),
+        rubric: defaultRubric, // Exercise historical 1–5 collections as well as the new evaluation format.
     };
     const id = await launchReflection(s.db, s.access, input);
     return { id, input, assignment };
@@ -216,23 +222,19 @@ it('uses saved legacy teams for evaluation without regeneration, changing member
         .insert(schema.studentRecords)
         .values({ name: 'Geroago gehitutakoa' })
         .returning();
-    await s.db
-        .insert(schema.enrollments)
-        .values({
-            studentId: late.id,
-            classId: s.group.id,
-            className: s.group.name,
-            year: 2,
-            academicPeriod: '2026-2027',
-            source: 'test',
-        });
-    await s.db
-        .insert(schema.students)
-        .values({
-            projectId: s.project.id,
-            studentRecordId: late.id,
-            name: late.name,
-        });
+    await s.db.insert(schema.enrollments).values({
+        studentId: late.id,
+        classId: s.group.id,
+        className: s.group.name,
+        year: 2,
+        academicPeriod: '2026-2027',
+        source: 'test',
+    });
+    await s.db.insert(schema.students).values({
+        projectId: s.project.id,
+        studentRecordId: late.id,
+        name: late.name,
+    });
     const review = await reviewLegacyReflection(
         s.db,
         s.access,
@@ -249,6 +251,7 @@ it('uses saved legacy teams for evaluation without regeneration, changing member
         expectedAssignmentId: null,
         classId: s.group.id,
         launchKey: randomUUID(),
+        rubric: defaultRubric,
     };
     const id = await launchReflection(s.db, s.access, input);
     expect(await launchReflection(s.db, s.access, input)).toBe(id);
@@ -537,13 +540,13 @@ it('uses the same project code for configurable preparation and confirmed-team e
         activateProjectEvaluation(s.db, s.access, s.project.id),
     ).rejects.toMatchObject({ status: 409 });
     await s.confirm();
-    const post = reflectionQuestions().map((q) =>
-        q.key === 'team_overall'
+    const post = moduleEvaluationQuestions(preparation).map((q) =>
+        q.key === 'overall_self'
             ? {
                   ...q,
                   label: {
                       ...q.label,
-                      eu: 'Nola joan da proiektua talde honekin?',
+                      eu: 'Nola baloratzen duzu zure ekarpena proiektuan?',
                   },
               }
             : q,
@@ -571,23 +574,66 @@ it('uses the same project code for configurable preparation and confirmed-team e
         submitCollectionSurvey(
             s.db,
             { ...prepTarget, surveyId: id },
-            { peer_responsibility: { [s.people[3].id]: 5 } },
+            {
+                [preparation[0].key]: 9,
+                overall_peers: { [s.people[3].id]: 10 },
+            },
             true,
         ),
     ).rejects.toThrow();
     await submitCollectionSurvey(
         s.db,
         { ...prepTarget, surveyId: id },
-        { team_overall: 4, peer_responsibility: { [s.people[1].id]: 4 } },
+        {
+            [preparation[0].key]: 9,
+            overall_self: 8,
+            overall_peers: { [s.people[1].id]: 10 },
+        },
         true,
     );
+    const evaluated = await requireSurvey(s.db, s.access, id);
+    const baseline =
+        evaluated.survey.assignmentSnapshot!.teams[0].members[0]
+            .initialAssessment;
+    expect(baseline?.values[preparation[0].key]).toBe(8);
+    expect(
+        evaluated.survey.assignmentSnapshot!.teams[0].members[1]
+            .initialAssessment,
+    ).toBeUndefined();
+    const results = moduleEvaluationSummary(
+        evaluated.survey.assignmentSnapshot!,
+        evaluated.version.questions,
+        await s.db.query.surveyResponses.findMany({
+            where: eq(schema.surveyResponses.surveyId, id),
+        }),
+    );
+    expect(results[0].members[0].progress[0]).toMatchObject({
+        initial: 8,
+        final: 9,
+        change: 1,
+    });
+    await s.db
+        .update(schema.assessments)
+        .set({
+            data: {
+                skillsNarrative: { creativity: 1 },
+                skillsTechnical: {},
+                skillsManagement: {},
+                skillsSoft: {},
+            },
+        })
+        .where(eq(schema.assessments.studentId, s.people[0].id));
+    expect(
+        (await requireSurvey(s.db, s.access, id)).survey.assignmentSnapshot!
+            .teams[0].members[0].initialAssessment,
+    ).toEqual(baseline);
     await expect(
         submitCollectionSurvey(s.db, { ...prepTarget, surveyId: id }, {}, true),
     ).rejects.toMatchObject({ status: 409 });
     await saveProjectQuestions(s.db, s.access, {
         projectId: s.project.id,
         phase: 'reflection',
-        questions: reflectionQuestions(),
+        questions: moduleEvaluationQuestions(preparation),
     });
     expect((await requireSurvey(s.db, s.access, id)).version.questions).toEqual(
         post,
@@ -600,7 +646,7 @@ it('uses the same project code for configurable preparation and confirmed-team e
     expect(next).not.toBe(id);
     expect(
         (await requireSurvey(s.db, s.access, next)).version.questions,
-    ).toEqual(reflectionQuestions());
+    ).toEqual(moduleEvaluationQuestions(preparation));
 });
 
 it('restricts code entry and editing to the intended project, audience and currently responsible teacher', async () => {
@@ -829,7 +875,7 @@ it.each(['manual', 'random', 'location', 'survey'] as const)(
         expect(context.survey.kind).toBe('reflection');
         expect(context.audience).toHaveLength(s.people.length);
         expect(context.survey.assignmentSnapshot?.revision).toBe(1);
-        expect(context.version.questions).toEqual(reflectionQuestions());
+        expect(context.version.questions).toEqual(moduleEvaluationQuestions());
         expect(await s.db.query.responses.findMany()).toHaveLength(0);
         expect(
             (await s.db.query.students.findMany()).every(

@@ -20,7 +20,7 @@ Lan-hobespenak eta banakako balorazioak ez dira taldekideei erakusteko. Erantzun
 
 ## Nola interpretatu erantzunak?
 
-Autoebaluazioak ez dira nota akademikoak edo gaitasun objektiboaren neurketak. Erantzunik ez izateak ez du gaitasun falta edo kide baten bazterketa esan nahi. Aurreko proiektu bateko hobespena ez da automatikoki egungo hobespena.
+Autoebaluazioak ez dira nota akademikoak edo gaitasun objektiboaren neurketak. Amaierako auto- eta koebaluazioek tutorearen ebaluazioa orientatzen dute: jasotako batezbestekoen arteko aldeak gehienez −2 edo +2 puntuko doikuntza iradokitzen du, autoebaluazioa barne. Tutoreak erabakitzen du azken nota. Erantzunik ez izateak ez du gaitasun falta edo kide baten bazterketa esan nahi. Aurreko proiektu bateko hobespena ez da automatikoki egungo hobespena.
 
 Talde berean esleituta egotea eta benetan elkarrekin lan egin izana bereizita jasotzen dira. Talde-laneko balorazioak jarduera horretako esperientzia azaltzen du, ez ikaslearen betiko ezaugarria.
 

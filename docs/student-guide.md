@@ -1,6 +1,6 @@
 # Ikaslearen gida
 
-TaldeBot-ek zure autoebaluazioa eta talde-laneko esperientzia jasotzen laguntzen du. Erantzunak irakasleak klasea eta taldeak prestatzeko erabiltzen ditu; ez dira nota akademikoak.
+TaldeBot-ek zure autoebaluazioa eta talde-laneko esperientzia jasotzen laguntzen du. Erantzunak irakasleak klasea eta taldeak prestatzeko eta moduluaren amaierako ebaluazioa orientatzeko erabiltzen ditu. Tutoreak erabakitzen du azken nota.
 
 ## Proiektuaren inkesta bete
 
@@ -20,13 +20,18 @@ Irakasleak zure erantzunak zure partez sar ditzake. Kasu horretan, zure autoebal
 
 ## Talde-lanaren amaierako balorazioa
 
-Irakasleak ebaluazioa aktibatzean, itzuli hasierako orrira, sartu **proiektuaren kode bera** eta aukeratu zure izena berriro. Aurreko inkesta beteta izan arren, amaierako balorazioa bete dezakezu. Zure taldeko kideei buruzko galderak jasoko dituzu. Emandako esteka pertsonala ere erabil daiteke. Lau urrats daude: taldea, autoebaluazioa, koebaluazioa eta hausnarketa. Urratsen artean mugitzean erantzunak mantentzen dira. Bost baieztapenek **1–5 adostasun-eskala** dute; ez da gaitasunen inkestako eskala bera.
+Irakasleak ebaluazioa aktibatzean, itzuli hasierako orrira, sartu **proiektuaren kode bera** eta aukeratu zure izena berriro. Aurreko inkesta beteta izan arren, amaierako balorazioa bete dezakezu. Emandako esteka pertsonala ere erabil daiteke.
 
-Autoebaluazioan eta koebaluazioan irakasleak aukeratutako portaerak baloratu, **1 (inoiz ez) – 5 (beti)** eskalan. Irizpide eta pisu berberak erabiltzen dira zure buruarentzat eta taldekideentzat. Proiektu honetan ikusitakoa bakarrik baloratu.
+Bi urrats daude:
 
-Ezin baduzu baloratu edo ez baduzu parte hartu, adierazi dagokion aukerarekin. Kide batekin jarduera honetan lan egin ez izanak ez du esan nahi inoiz harekin lan egin ez duzunik. Testu libreko erantzunak aukerakoak dira.
+1. **Nire bilakaera.** Berrikusi taldeak osatu aurretik galdetutako gaitasun profesional eta pertsonalak eta haien azalpenak. Baloratu zure egungo maila **1–10** eskalan, hasierako irizpide berarekin. Zure hasierako erantzuna agertzen da, badago. Bi erantzunen arteko aldeak hauteman duzun hobekuntza erakusten du; hasierako daturik ez badago, ez da konparaziorik kalkulatzen.
+2. **Auto- eta koebaluazioa.** Baloratu zure ekarpena eta taldekide bakoitzarena **1–10** eskalan, modulu osoko lana, ardura eta lankidetza kontuan hartuta. 1: oso ekarpen txikia; 10: ekarpen bikaina. Erabili irizpide bera zeure buruarentzat eta kideentzat.
 
-Pribatuan hitz egiteko eskaera egin dezakezu. Eskaera balorazioaren emaitzetan agertzen da; ez du jakinarazpen automatikorik bidaltzen. Berehalako arreta behar baduzu, hitz egin zuzenean irakaslearekin.
+Ezin baduzu zerbait baloratu, utzi erantzunik gabe. Ez da zero bihurtzen. Urratsen artean mugitzean edo bidalketak huts egitean erantzunak mantentzen dira.
+
+Irakasleak matrizean ikusiko ditu balorazioak, autoebaluazioa barne. Ikasle bakoitzaren batezbestekoa taldearenarekin alderatzen da eta gehienez −2 edo +2 puntuko doikuntza orientagarria ateratzen da. Tutoreak erabakitzen du azken nota; taldekideek ez dituzte erantzunak ikusiko.
+
+Lehendik irekitako ebaluazio zaharrek jatorrizko galderak eta 1–5 eskala mantentzen dituzte; jarraitu pantailako azalpenak.
 
 ## Nork ikusiko ditu erantzunak?
 

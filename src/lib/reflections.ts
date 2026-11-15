@@ -35,7 +35,12 @@ import {
 } from './reflectionQuestionnaire';
 import type { QuestionAnswers } from './questionnaires';
 import { surveyVisibility } from './surveyCollections';
-import { rubricSchema, defaultRubric } from './reflectionRubric';
+import { rubricSchema } from './reflectionRubric';
+import { moduleEvaluationQuestions } from './moduleEvaluation';
+import {
+    initialModuleAssessments,
+    preparationQuestions,
+} from './evaluationPreparation';
 import { projectQuestionsSchema } from './projectQuestionnaires';
 import { validateAllocation } from './allocationRules';
 import type { Allocation } from './trackingTypes';
@@ -48,7 +53,7 @@ export const launchReflectionSchema = z
         expectedAssignmentId: positiveId.nullable().optional(),
         classId: positiveId,
         launchKey: z.string().uuid(),
-        rubric: rubricSchema.default(defaultRubric),
+        rubric: rubricSchema.optional(),
     })
     .strict()
     .superRefine((input, context) => {
@@ -214,14 +219,12 @@ async function adoptLegacyReflection(
             confirmedAt: now,
         })
         .returning();
-    await store
-        .insert(assignmentMembers)
-        .values(
-            review.members.map((member) => ({
-                assignmentId: assignment.id,
-                ...member,
-            })),
-        );
+    await store.insert(assignmentMembers).values(
+        review.members.map((member) => ({
+            assignmentId: assignment.id,
+            ...member,
+        })),
+    );
     return assignment;
 }
 // The audience comes from the reviewed confirmed membership, including people later marked absent.
@@ -337,12 +340,23 @@ export async function launchReflection(
                 409,
             );
         const now = new Date().toISOString();
+        const preparation = await preparationQuestions(tx, review.project);
+        const initialAssessments = await initialModuleAssessments(
+            tx,
+            review.project.id,
+            review.people.map((p) => p.id),
+            now,
+        );
         const questions = projectQuestionsSchema.parse({
             projectId: review.project.id,
             phase: 'reflection',
-            questions:
-                review.project.surveySettings?.reflectionQuestions ??
-                reflectionQuestions(input.rubric),
+            questions: input.rubric
+                ? (review.project.surveySettings?.reflectionQuestions ??
+                  reflectionQuestions(input.rubric))
+                : moduleEvaluationQuestions(
+                      preparation,
+                      review.project.surveySettings?.reflectionQuestions,
+                  ),
         }).questions;
         const enrollmentRows = await tx.query.enrollments.findMany({
             where: inArray(
@@ -387,6 +401,9 @@ export async function launchReflection(
                                     groupIds: [],
                                     groupNames: [],
                                 },
+                                initialAssessment: initialAssessments.get(
+                                    person.id,
+                                ),
                             };
                         }),
                 })),
@@ -433,9 +450,11 @@ export async function launchReflection(
             .returning();
         await tx.insert(surveyParticipants).values(
             snapshot.teams.flatMap((team) =>
-                team.members.map((member) => ({
+                team.members.map(({ studentId, studentName, snapshot }) => ({
                     surveyId: collection.id,
-                    ...member,
+                    studentId,
+                    studentName,
+                    snapshot,
                     addedAt: now,
                     addedBy: review.access.actor.id,
                 })),

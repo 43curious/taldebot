@@ -98,6 +98,15 @@ const localeHref = (language: Language) =>
                     name: person.studentName,
                 }))}
                 studentId={context.person.studentId}
+                initialAssessment={
+                    reflectionTeam(
+                        context.survey.assignmentSnapshot,
+                        context.person.studentId,
+                    )?.members.find(
+                        (member) =>
+                            member.studentId === context.person.studentId,
+                    )?.initialAssessment
+                }
                 token={token}
                 codeTarget={codeTarget}
                 lang={lang}

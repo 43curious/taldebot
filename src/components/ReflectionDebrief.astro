@@ -5,6 +5,8 @@ import { reflectionDistributions } from '../lib/reflections';
 import { teacherSurveyHref } from '../lib/teacherSurveyTarget';
 import { entryLabel } from '../lib/entryProvenance';
 import SurveyResponseView from './SurveyResponseView.astro';
+import ModuleEvaluationReport from './ModuleEvaluationReport.astro';
+import { isModuleEvaluation } from '../lib/moduleEvaluation';
 import {
     reflectionSummary,
     reportsNonParticipation,
@@ -19,7 +21,8 @@ const {
     responses,
     canSubmit,
 } = Astro.props;
-const snapshot = survey.assignmentSnapshot;
+const moduleEvaluation = isModuleEvaluation(version.questions);
+const snapshot = moduleEvaluation ? null : survey.assignmentSnapshot;
 const summaries = snapshot
     ? reflectionSummary(snapshot, version.questions, responses)
     : [];
@@ -38,6 +41,7 @@ const anchors =
         ?.options.anchors.map((a) => a.eu) ?? [];
 ---
 
+{moduleEvaluation && <ModuleEvaluationReport {...Astro.props} />}
 {snapshot && (
     <section class="space-y-4" aria-label="Taldeen balorazioak">
         <div class="teacher-panel p-4 sm:p-5">

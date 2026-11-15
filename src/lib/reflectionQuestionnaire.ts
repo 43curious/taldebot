@@ -29,6 +29,10 @@ export type ReflectionAssignment = {
             studentId: number;
             studentName: string;
             snapshot: SurveyAudienceSnapshot;
+            initialAssessment?: {
+                values: Record<string, number | null>;
+                submittedAt: string | null;
+            };
         }[];
     }[];
 };

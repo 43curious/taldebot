@@ -578,6 +578,29 @@ export function validateSurveyAnswers(
                 throw new InputError('Hautatutako kideak ez dira baliodunak.');
             choices.push(...ids);
             answers[question.key] = ids;
+        } else if (question.type === 'self-score') {
+            answers[question.key] = z
+                .number()
+                .int()
+                .min(1)
+                .max(10)
+                .nullable()
+                .parse(value ?? null);
+        } else if (question.type === 'peer-score') {
+            const ratings = z
+                .record(z.number().int().min(1).max(10).nullable())
+                .parse(value ?? {});
+            if (
+                Object.keys(ratings).some(
+                    (key) =>
+                        String(Number(key)) !== key ||
+                        !allowed.has(Number(key)),
+                )
+            )
+                throw new InputError(
+                    'Baloratutako kideak ez dira talde honetakoak.',
+                );
+            answers[question.key] = ratings;
         } else if (
             question.type === 'agreement' ||
             question.type === 'self-rating'

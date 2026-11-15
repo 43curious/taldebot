@@ -1,5 +1,6 @@
 import type { ReflectionAssignment } from './reflectionQuestionnaire';
 import type { Question, QuestionAnswers } from './questionnaires';
+import { isModuleEvaluation, moduleEvaluationRows } from './moduleEvaluation';
 
 type Response = { studentId: number; answers: QuestionAnswers };
 export function reportsNonParticipation(
@@ -172,6 +173,8 @@ export function reflectionAssessmentRows(
     questions: Question[],
     responses: Response[],
 ) {
+    if (isModuleEvaluation(questions))
+        return moduleEvaluationRows(snapshot, questions, responses);
     return reflectionSummary(snapshot, questions, responses).flatMap((team) =>
         team.members.flatMap((member) =>
             member.criteria.map((criterion) => ({

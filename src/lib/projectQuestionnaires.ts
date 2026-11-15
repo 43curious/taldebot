@@ -49,6 +49,9 @@ export const projectQuestionsSchema = questionnaireSchema
                       'agreement',
                       'self-rating',
                       'peer-rating',
+                      'skill',
+                      'self-score',
+                      'peer-score',
                       'activity-collaboration',
                       'reflection-choice',
                       'reflection-text',
@@ -60,6 +63,23 @@ export const projectQuestionsSchema = questionnaireSchema
                 message: 'Galdera mota hau ez da fase honetakoa.',
             });
         if (phase === 'reflection') {
+            const scores = questions.filter(
+                (q) => q.type === 'self-score' || q.type === 'peer-score',
+            );
+            if (
+                scores.length === 1 ||
+                (scores.length &&
+                    questions.some(
+                        (q) =>
+                            q.type === 'self-rating' ||
+                            q.type === 'peer-rating',
+                    ))
+            )
+                ctx.addIssue({
+                    code: 'custom',
+                    message:
+                        'Auto- eta koebaluazio orokorrak batera erabili behar dira, 1–10 eskalan.',
+                });
             const self = questions.filter((q) => q.type === 'self-rating');
             const peers = questions.filter((q) => q.type === 'peer-rating');
             if (

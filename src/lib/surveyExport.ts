@@ -28,7 +28,8 @@ export function surveyExportRows(
             const answer = response.answers[question.key];
             const peers =
                 question.type === 'activity-collaboration' ||
-                question.type === 'peer-rating'
+                question.type === 'peer-rating' ||
+                question.type === 'peer-score'
                     ? (team?.members
                           .filter((p) => p.studentId !== person.studentId)
                           .map((p) => p.studentId) ?? [])
@@ -42,7 +43,8 @@ export function surveyExportRows(
                         : [];
             const exportedAnswer =
                 question.type === 'activity-collaboration' ||
-                question.type === 'peer-rating'
+                question.type === 'peer-rating' ||
+                question.type === 'peer-score'
                     ? Object.fromEntries(
                           peers.map((id) => [
                               String(id),
@@ -108,14 +110,17 @@ export function surveyExportRows(
                 'Azalpena EU': question.explanation.eu,
                 'Azalpena EN': question.explanation.en,
                 Eskala:
-                    question.type === 'skill'
-                        ? '1–10 (autoebaluazioa)'
-                        : question.type === 'agreement'
-                          ? '1–5 (adostasuna / agreement)'
-                          : question.type === 'self-rating' ||
-                              question.type === 'peer-rating'
-                            ? '1–5 (maiztasuna / frequency)'
-                            : '',
+                    question.type === 'self-score' ||
+                    question.type === 'peer-score'
+                        ? '1–10 (ekarpena / contribution)'
+                        : question.type === 'skill'
+                          ? '1–10 (autoebaluazioa)'
+                          : question.type === 'agreement'
+                            ? '1–5 (adostasuna / agreement)'
+                            : question.type === 'self-rating' ||
+                                question.type === 'peer-rating'
+                              ? '1–5 (maiztasuna / frequency)'
+                              : '',
                 'Erantzunen esanahia':
                     question.type === 'agreement' ||
                     question.type === 'self-rating' ||

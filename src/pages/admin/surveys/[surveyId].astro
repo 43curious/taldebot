@@ -180,7 +180,9 @@ const query = new URLSearchParams({
                 </a>
             )}
             {responses.length > 0 &&
-                version.questions.some((q) => q.type === 'self-rating') && (
+                version.questions.some(
+                    (q) => q.type === 'self-rating' || q.type === 'self-score',
+                ) && (
                     <a
                         href={`/api/admin/export-survey?surveyId=${survey.id}&view=assessment`}
                         class="teacher-button"

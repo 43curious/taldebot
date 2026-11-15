@@ -3,8 +3,6 @@ export const prerender = false;
 import { randomUUID } from 'node:crypto';
 import { and, eq, desc, inArray } from 'drizzle-orm';
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
-import ReflectionRubricFields from '../../../../components/ReflectionRubricFields.astro';
-import { rubricFromForm } from '../../../../lib/reflectionRubric';
 import ClassSelector from '../../../../components/ClassSelector.astro';
 import { db } from '../../../../lib/db';
 import { degrees, surveyCollections } from '../../../../../db/schema';
@@ -14,7 +12,8 @@ import {
     reviewLegacyReflection,
     launchReflection,
 } from '../../../../lib/reflections';
-import { reflectionQuestions } from '../../../../lib/reflectionQuestionnaire';
+import { moduleEvaluationQuestions } from '../../../../lib/moduleEvaluation';
+import { preparationQuestions } from '../../../../lib/evaluationPreparation';
 import { selectClassScope } from '../../../../lib/classSelection';
 import { isArchivedProject } from '../../../../lib/projectLifecycle';
 import { surveyVisibility } from '../../../../lib/surveyCollections';
@@ -46,10 +45,6 @@ if (Astro.request.method === 'POST') {
                 : undefined,
             classId: Number(submitted.get('classId')),
             launchKey: String(submitted.get('launchKey') || ''),
-            rubric:
-                submitted.get('customQuestions') === '1'
-                    ? undefined
-                    : rubricFromForm(submitted),
         });
         return Astro.redirect(`/admin/surveys/${surveyId}`);
     } catch (caught) {
@@ -122,6 +117,10 @@ const openCollection = collections.find(
         !collection.closedAt,
 );
 const archived = isArchivedProject(review.project);
+const questions = moduleEvaluationQuestions(
+    await preparationQuestions(db, review.project),
+    review.project.surveySettings?.reflectionQuestions,
+);
 const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
     (a, b) => a - b,
 );
@@ -274,10 +273,7 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                     Galdera-sorta berrikusi · 5–8 minutu
                 </summary>
                 <ol class="list-decimal space-y-3 pl-5 text-sm text-slate-600">
-                    {(
-                        review.project.surveySettings?.reflectionQuestions ??
-                        reflectionQuestions()
-                    )
+                    {questions
                         .filter(
                             (q) =>
                                 q.type !== 'self-rating' &&
@@ -293,9 +289,10 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                         ))}
                 </ol>
                 <p class="mt-3 text-xs text-slate-500">
-                    1: Erabat desados · 2: Desados · 3: Ez ados ez desados · 4:
-                    Ados · 5: Erabat ados. Ezin dut baloratu / Ez dut parte
-                    hartu aukerak bereizita gordetzen dira.
+                    Bi zati: hasierako gaitasunak berriro baloratu, bilakaera
+                    ikusteko; eta norberaren zein kide bakoitzaren ekarpena
+                    baloratu 1etik 10era. Txostenean matrizea eta −2 / +2 mugako
+                    doikuntza orientagarriak ikusiko dituzu.
                 </p>
             </details>
             {archived ? (
@@ -312,27 +309,17 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                 </a>
             ) : scope.selectedClass ? (
                 <form method="POST" class="space-y-4">
-                    {review.project.surveySettings?.reflectionQuestions ? (
-                        <>
-                            <input
-                                type="hidden"
-                                name="customQuestions"
-                                value="1"
-                            />
-                            <a
-                                href={`/admin/monitor/${id.data}/questions?phase=reflection`}
-                                class="teacher-button"
-                            >
-                                Proiektuaren galderak editatu
-                            </a>
-                            <p class="text-sm text-slate-500">
-                                Proiektu honetarako gordetako galderak eta
-                                errubrika erabiliko dira.
-                            </p>
-                        </>
-                    ) : (
-                        <ReflectionRubricFields submitted={submitted} />
-                    )}
+                    <a
+                        href={`/admin/monitor/${id.data}/questions?phase=reflection`}
+                        class="teacher-button"
+                    >
+                        Proiektuaren galderak editatu
+                    </a>
+                    <p class="text-sm text-slate-500">
+                        Gaitasunen bilakaera eta 1–10 eskalako auto- eta
+                        koebaluazioa jasoko dira. Galderak ebaluazio hau hastean
+                        finkatuko dira.
+                    </p>
                     {legacyDraft ? (
                         <>
                             <input

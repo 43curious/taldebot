@@ -27,6 +27,18 @@ const ratingOptions = z.object({
 });
 export const questionSchema = z.discriminatedUnion('type', [
     z.object({
+        type: z.literal('self-score'),
+        key: z.literal('overall_self'),
+        label: wording,
+        explanation,
+    }),
+    z.object({
+        type: z.literal('peer-score'),
+        key: z.literal('overall_peers'),
+        label: wording,
+        explanation,
+    }),
+    z.object({
         type: z.literal('text'),
         key: z.string().regex(/^custom_[a-zA-Z0-9_-]{1,60}$/),
         label: wording,
@@ -148,7 +160,11 @@ export type QuestionAnswers = Record<
     | AgreementAnswer
     | Record<
           string,
-          'worked' | 'never' | ActivityCollaborationAnswer | AgreementAnswer
+          | 'worked'
+          | 'never'
+          | ActivityCollaborationAnswer
+          | AgreementAnswer
+          | number
       >
 >;
 export type SurveyAudienceSnapshot = {
