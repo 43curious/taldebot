@@ -1,0 +1,218 @@
+---
+export const prerender = false;
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import ClassSelector from '../../components/ClassSelector.astro';
+import { db } from '../../lib/db';
+import {
+    classes,
+    degrees,
+    enrollments,
+    confirmedAssignments,
+    assignmentMembers,
+    surveyCollections,
+    surveyParticipants,
+    surveyResponses,
+} from '../../../db/schema';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { classFilter, isMaster, projectFilter } from '../../lib/access';
+import { selectClassScope } from '../../lib/classSelection';
+import { surveyVisibility } from '../../lib/surveyCollections';
+import { isArchivedProject } from '../../lib/projectLifecycle';
+
+const access = Astro.locals.teacherAccess;
+const [allDegrees, allClasses, projects] = await Promise.all([
+    db.query.degrees.findMany({
+        where: isMaster(access)
+            ? undefined
+            : inArray(degrees.id, [...access.degreeIds]),
+        orderBy: asc(degrees.name),
+    }),
+    db.query.classes.findMany({
+        where: classFilter(access),
+        orderBy: [asc(classes.year), asc(classes.name)],
+    }),
+    db.query.projects.findMany({
+        where: projectFilter(access),
+        orderBy: (row, { desc }) => [desc(row.createdAt)],
+    }),
+]);
+const scope = selectClassScope(
+    allDegrees,
+    allClasses.map((row) => ({ ...row, studentCount: 0 })),
+    Astro.url.searchParams,
+);
+const [collections, assignments, members] = await Promise.all([
+    db.query.surveyCollections.findMany({
+        where: and(
+            eq(surveyCollections.kind, 'reflection'),
+            surveyVisibility(db, access),
+            scope.selectedClass
+                ? eq(surveyCollections.classId, scope.selectedClass.id)
+                : inArray(surveyCollections.id, []),
+        ),
+        orderBy: desc(surveyCollections.launchedAt),
+    }),
+    db.query.confirmedAssignments.findMany({
+        where: inArray(
+            confirmedAssignments.projectId,
+            projects.map((p) => p.id),
+        ),
+        orderBy: desc(confirmedAssignments.revision),
+    }),
+    db.query.enrollments.findMany({
+        where: and(
+            scope.selectedClass
+                ? eq(enrollments.classId, scope.selectedClass.id)
+                : inArray(enrollments.id, []),
+            isNull(enrollments.endedAt),
+        ),
+    }),
+]);
+const [assignmentPeople, audience, responses] = await Promise.all([
+    db.query.assignmentMembers.findMany({
+        where: and(
+            inArray(
+                assignmentMembers.assignmentId,
+                assignments.map((a) => a.id),
+            ),
+            inArray(
+                assignmentMembers.studentId,
+                members.map((m) => m.studentId),
+            ),
+        ),
+    }),
+    db.query.surveyParticipants.findMany({
+        where: inArray(
+            surveyParticipants.surveyId,
+            collections.map((c) => c.id),
+        ),
+        columns: { surveyId: true },
+    }),
+    db.query.surveyResponses.findMany({
+        where: inArray(
+            surveyResponses.surveyId,
+            collections.map((c) => c.id),
+        ),
+        columns: { surveyId: true },
+    }),
+]);
+const ready = projects.filter((project) => {
+    if (!scope.selectedClass) return false;
+    const assignment = assignments.find((a) => a.projectId === project.id);
+    return (
+        assignment &&
+        !isArchivedProject(project) &&
+        (project.audienceSnapshot?.classId === scope.selectedClass?.id ||
+            assignmentPeople.some((m) => m.assignmentId === assignment.id)) &&
+        !collections.some(
+            (c) => c.assignmentId === assignment.id && !c.closedAt,
+        )
+    );
+});
+---
+
+<AdminLayout title="Balorazioak">
+    <section class="teacher-page">
+        <header class="mb-6">
+            <h1>Balorazioak</h1>
+            <p class="mt-2 text-sm text-slate-500">
+                Proiektuaren ondoren: taldearen esperientzia, autoebaluazioa eta
+                koebaluazioa.
+            </p>
+        </header>
+        <ClassSelector degrees={allDegrees} scope={scope} />
+        <div class="teacher-panel mb-6 p-4 sm:p-5">
+            <h2 class="text-base">Proiektu baten balorazioa hasi</h2>
+            <p class="mt-2 text-sm text-slate-500">
+                Berrikusi berretsitako taldeak, aukeratu errubrika eta ireki
+                inkesta lana amaitutakoan.
+            </p>
+            <div class="mt-4 divide-y divide-slate-100">
+                {ready.map((project) => (
+                    <a
+                        href={`/admin/teams/${project.id}/reflection?${new URLSearchParams({ degree: scope.degree, class: String(scope.selectedClass?.id ?? '') })}`}
+                        class="flex min-h-11 flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                    >
+                        <span class="font-medium text-slate-800">
+                            {project.name}
+                        </span>
+                        <span class="text-teal-700">
+                            {collections.some(
+                                (c) => c.originProjectId === project.id,
+                            )
+                                ? 'Beste balorazio bat prestatu'
+                                : 'Balorazioa prestatu'}{' '}
+                            →
+                        </span>
+                    </a>
+                ))}
+                {!ready.length && (
+                    <p class="py-3 text-sm text-slate-500">
+                        Ez dago balorazio berria hasteko proiekturik klase
+                        honetan.{' '}
+                        <a
+                            class="inline-flex min-h-11 items-center text-teal-700"
+                            href="/admin/dashboard"
+                        >
+                            Proiektuak ikusi →
+                        </a>
+                    </p>
+                )}
+            </div>
+        </div>
+        <h2 class="mb-3 text-base">Balorazioak eta emaitzak</h2>
+        <div class="teacher-panel divide-y divide-slate-100">
+            {collections.map((collection) => (
+                <a
+                    href={`/admin/surveys/${collection.id}`}
+                    class="flex min-h-11 flex-wrap items-center justify-between gap-3 p-4"
+                >
+                    <div>
+                        <h3 class="text-sm font-medium text-slate-800">
+                            {collection.projectName || collection.name}
+                        </h3>
+                        <p class="mt-1 text-xs text-slate-500">
+                            {collection.closedAt ? 'Itxita' : 'Irekita'} ·{' '}
+                            {collection.assignmentSnapshot?.revision}.
+                            berrikuspena ·{' '}
+                            {new Date(collection.launchedAt).toLocaleDateString(
+                                'eu-ES',
+                            )}
+                        </p>
+                    </div>
+                    <span class="text-sm text-teal-700">
+                        {
+                            responses.filter(
+                                (r) => r.surveyId === collection.id,
+                            ).length
+                        }
+                        /
+                        {
+                            audience.filter((p) => p.surveyId === collection.id)
+                                .length
+                        }{' '}
+                        erantzun · Emaitzak →
+                    </span>
+                </a>
+            ))}
+            {!collections.length && (
+                <p class="p-5 text-sm text-slate-500">
+                    Oraindik ez dago proiektu osteko baloraziorik klase honetan.
+                </p>
+            )}
+        </div>
+        <details class="mt-5">
+            <summary class="flex min-h-11 cursor-pointer items-center text-sm text-slate-500">
+                Zer jasoko du ikasleak?
+            </summary>
+            <p class="mt-2 max-w-3xl text-sm leading-relaxed text-slate-500">
+                Lau urrats: taldearen funtzionamendua, norberaren ekarpena,
+                taldekideen ekarpena eta hausnarketa laburra. Egungo irakasle
+                arduradunek eta master administratzaileek ikusiko dituzte
+                banakako erantzunak. Emaitzetan talde bakoitzaren egoera eta
+                ikasle bakoitzaren auto- eta koebaluazioa alderatu ahal izango
+                dituzu.
+            </p>
+        </details>
+    </section>
+</AdminLayout>

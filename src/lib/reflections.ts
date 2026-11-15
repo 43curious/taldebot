@@ -32,6 +32,7 @@ import {
 } from './reflectionQuestionnaire';
 import type { QuestionAnswers } from './questionnaires';
 import { surveyVisibility } from './surveyCollections';
+import { rubricSchema, defaultRubric } from './reflectionRubric';
 
 export const launchReflectionSchema = z
     .object({
@@ -39,6 +40,7 @@ export const launchReflectionSchema = z
         assignmentId: positiveId,
         classId: positiveId,
         launchKey: z.string().uuid(),
+        rubric: rubricSchema.default(defaultRubric),
     })
     .strict();
 // The audience comes from the reviewed confirmed membership, including people later marked absent.
@@ -191,7 +193,7 @@ export async function launchReflection(
             .values({
                 questionnaireId: definition.id,
                 version: 1,
-                questions: reflectionQuestions(),
+                questions: reflectionQuestions(input.rubric),
                 createdBy: review.access.actor.id,
                 createdAt: now,
             })

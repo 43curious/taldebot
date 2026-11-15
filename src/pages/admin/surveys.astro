@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import { db } from '../../lib/db';
 import {
@@ -136,10 +137,8 @@ const value = (key: string, fallback = '') =>
                     erantzunak.
                 </p>
             </div>
-            <a href="/admin/questionnaires" class="teacher-button">
-                Galdera-sortak kudeatu
-            </a>
         </header>
+        <AdminSectionNav section="surveys" />
         <ClassSelector degrees={allDegrees} scope={scope} />
         <div class="teacher-toolbar mb-5 text-sm text-slate-500">
             <a

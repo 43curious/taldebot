@@ -5,6 +5,7 @@ import { reflectionDistributions } from '../lib/reflections';
 import { teacherSurveyHref } from '../lib/teacherSurveyTarget';
 import { entryLabel } from '../lib/entryProvenance';
 import SurveyResponseView from './SurveyResponseView.astro';
+import { reflectionSummary } from '../lib/reflectionSummary';
 interface Props {
     context: Awaited<ReturnType<typeof requireSurvey>>;
     responses: (typeof surveyResponses.$inferSelect)[];
@@ -16,6 +17,17 @@ const {
     canSubmit,
 } = Astro.props;
 const snapshot = survey.assignmentSnapshot;
+const summaries = snapshot
+    ? reflectionSummary(snapshot, version.questions, responses)
+    : [];
+const hasRubric = version.questions.some((q) => q.type === 'self-rating');
+const score = (value: number | null) =>
+    value === null
+        ? '—'
+        : value.toLocaleString('eu-ES', {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+          });
 const anchors =
     version.questions
         .find((q) => q.type === 'agreement')
@@ -24,12 +36,86 @@ const anchors =
 
 {snapshot && (
     <section class="space-y-4" aria-label="Taldeen balorazioak">
+        <div class="teacher-panel p-4 sm:p-5">
+            <h2 class="text-base">Taldeen ikuspegi orokorra</h2>
+            <p class="mt-2 text-xs text-slate-500">
+                Balorazio orokorra · 1–5 adostasun-eskala. Erantzun kopuruarekin
+                batera irakurri.
+            </p>
+            <div class="mt-4 divide-y divide-slate-100">
+                {summaries.map((team) => (
+                    <a
+                        href={`#team-${team.teamNumber}`}
+                        class="flex min-h-11 flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                    >
+                        <span class="font-medium text-slate-800">
+                            {team.teamNumber}. taldea
+                        </span>
+                        <span class="flex flex-wrap items-center gap-4 text-slate-500">
+                            <span>
+                                {team.answered}/{team.eligible} erantzun
+                            </span>
+                            <span class="font-semibold text-teal-800">
+                                {score(team.overall.mean)} / 5{' '}
+                                <span class="font-normal text-slate-500">
+                                    (n={team.overall.valid})
+                                </span>
+                            </span>
+                            {hasRubric && (
+                                <span class="text-xs">
+                                    Auto: {score(team.self.mean)} · Ko:{' '}
+                                    {score(team.peer.mean)}
+                                </span>
+                            )}
+                            {(team.conversations > 0 ||
+                                team.mismatches > 0) && (
+                                <span class="text-xs">
+                                    {team.conversations} hitz egiteko ·{' '}
+                                    {team.mismatches} antolaketa-aldaketa
+                                </span>
+                            )}
+                            <span aria-hidden="true">↓</span>
+                        </span>
+                    </a>
+                ))}
+            </div>
+        </div>
+        {hasRubric && (
+            <details class="teacher-panel p-4">
+                <summary class="flex min-h-11 cursor-pointer items-center text-sm text-slate-600">
+                    Nola irakurri auto- eta koebaluazioa
+                </summary>
+                <p class="mt-3 text-sm leading-relaxed text-slate-500">
+                    Autoebaluazioa ikaslearen errubrika osoaren batezbesteko
+                    haztatua da. Koebaluazioa beste kideek emandako errubrika
+                    osoen batezbestekoa da; norberaren erantzuna kanpoan
+                    geratzen da. Irizpide guztiak zenbakiz baloratzea behar da
+                    guztizko bat lortzeko. Irizpideko emaitzek baliozko erantzun
+                    guztiak erakusten dituzte, errubrika osatu gabe badago ere.
+                </p>
+                <p class="mt-3 text-sm leading-relaxed text-slate-500">
+                    Hutsik, «Ezin dut baloratu» eta «Ez du(t) parte hartu»
+                    erantzunak ez dira zero bihurtzen. Auto − koebaluazioa bi
+                    ikuspegien arteko aldea da. Datu hauek proiektu honetako
+                    pertzepzioak dira; ez dute automatikoki nota akademikorik
+                    ezartzen.
+                </p>
+                <p class="mt-3 text-sm leading-relaxed text-slate-500">
+                    Taldeko auto- eta koebaluazioak banakako emaitza
+                    erabilgarrien batezbestekoak dira: ikasle bakoitzak pisu
+                    bera du. «n» baliozko balorazioen kopurua da.
+                </p>
+            </details>
+        )}
         <p class="text-sm text-slate-600">
             {snapshot.projectName} · {snapshot.revision}. berrikuspena ·{' '}
             {new Date(snapshot.confirmedAt).toLocaleString('eu-ES')}.
             Berrikusitako esleipena da; ez du benetako elkarlana frogatzen.
         </p>
         {snapshot.teams.map((team) => {
+            const summary = summaries.find(
+                (row) => row.teamNumber === team.teamNumber,
+            )!;
             const ids = new Set(team.members.map((m) => m.studentId));
             const answered = responses.filter((r) => ids.has(r.studentId));
             const requests = answered.filter(
@@ -44,7 +130,10 @@ const anchors =
                 answered.map((r) => r.answers),
             );
             return (
-                <section class="teacher-panel p-4 sm:p-5">
+                <section
+                    class="teacher-panel scroll-mt-5 p-4 sm:p-5"
+                    id={`team-${team.teamNumber}`}
+                >
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <h2 class="text-base">{team.teamNumber}. taldea</h2>
                         <p class="text-sm text-slate-600">
@@ -52,6 +141,48 @@ const anchors =
                             {team.members.length - answered.length} erantzuteko
                         </p>
                     </div>
+                    {hasRubric && (
+                        <p class="mt-3 text-sm text-slate-700">
+                            Taldeko autoebaluazioa: {score(summary.self.mean)} /
+                            5{' '}
+                            <span class="text-xs text-slate-500">
+                                (n={summary.self.valid})
+                            </span>{' '}
+                            · Koebaluazioa: {score(summary.peer.mean)} / 5{' '}
+                            <span class="text-xs text-slate-500">
+                                (n={summary.peer.valid})
+                            </span>
+                        </p>
+                    )}
+                    <dl class="mt-5 grid gap-4 sm:grid-cols-2">
+                        {summary.dimensions.map((dimension) => (
+                            <div>
+                                <dt class="text-xs leading-relaxed text-slate-500">
+                                    {dimension.label}
+                                </dt>
+                                <dd class="mt-2 flex items-center gap-3">
+                                    <meter
+                                        class="h-2 min-w-0 flex-1 accent-teal-700"
+                                        min="0"
+                                        max="5"
+                                        value={dimension.mean ?? 0}
+                                        aria-label={dimension.label}
+                                        aria-valuetext={
+                                            dimension.mean === null
+                                                ? 'Baloraziorik gabe'
+                                                : `${score(dimension.mean)} / 5 · ${dimension.valid} erantzun`
+                                        }
+                                    />
+                                    <span class="shrink-0 text-sm font-medium text-slate-800">
+                                        {score(dimension.mean)}{' '}
+                                        <span class="text-xs font-normal text-slate-500">
+                                            · n={dimension.valid}
+                                        </span>
+                                    </span>
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
                     <p class="mt-2 text-xs text-slate-500">
                         {absent} ikaslek galdera guztietan «Ez dut parte hartu»
                         adierazi dute.
@@ -135,6 +266,9 @@ const anchors =
                     )}
                     <div class="mt-3 divide-y divide-slate-100 border-t border-slate-100">
                         {team.members.map((member) => {
+                            const evaluation = summary.members.find(
+                                (row) => row.studentId === member.studentId,
+                            )!;
                             const response = answered.find(
                                 (r) => r.studentId === member.studentId,
                             );
@@ -189,6 +323,103 @@ const anchors =
                                             </a>
                                         )}
                                     </div>
+                                    {hasRubric && (
+                                        <div class="mt-4">
+                                            <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                                                <div>
+                                                    <dt class="text-xs text-slate-500">
+                                                        Autoebaluazioa
+                                                    </dt>
+                                                    <dd class="mt-1 font-medium text-slate-800">
+                                                        {score(evaluation.self)}{' '}
+                                                        / 5
+                                                    </dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs text-slate-500">
+                                                        Koebaluazioa
+                                                    </dt>
+                                                    <dd class="mt-1 font-medium text-slate-800">
+                                                        {score(evaluation.peer)}{' '}
+                                                        / 5
+                                                    </dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs text-slate-500">
+                                                        Auto − koebaluazioa
+                                                    </dt>
+                                                    <dd class="mt-1 font-medium text-slate-800">
+                                                        {evaluation.gap !==
+                                                            null &&
+                                                        evaluation.gap > 0
+                                                            ? '+'
+                                                            : ''}
+                                                        {score(evaluation.gap)}
+                                                    </dd>
+                                                </div>
+                                                <div>
+                                                    <dt class="text-xs text-slate-500">
+                                                        Jasotako errubrika osoak
+                                                    </dt>
+                                                    <dd class="mt-1 text-slate-800">
+                                                        {evaluation.received} /{' '}
+                                                        {evaluation.expected}
+                                                    </dd>
+                                                </div>
+                                            </dl>
+                                            <details class="mt-2">
+                                                <summary class="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">
+                                                    Irizpidez irizpide
+                                                </summary>
+                                                <dl class="divide-y divide-slate-100">
+                                                    {evaluation.criteria.map(
+                                                        (criterion) => (
+                                                            <div class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                                                                <dt class="text-slate-600">
+                                                                    {
+                                                                        criterion.label
+                                                                    }{' '}
+                                                                    <span class="text-xs text-slate-400">
+                                                                        %
+                                                                        {
+                                                                            criterion.weight
+                                                                        }
+                                                                    </span>
+                                                                </dt>
+                                                                <dd class="text-slate-700">
+                                                                    Auto:{' '}
+                                                                    {score(
+                                                                        criterion.self,
+                                                                    )}{' '}
+                                                                    · Ko:{' '}
+                                                                    {score(
+                                                                        criterion
+                                                                            .peer
+                                                                            .mean,
+                                                                    )}{' '}
+                                                                    <span class="text-xs text-slate-500">
+                                                                        (n=
+                                                                        {
+                                                                            criterion
+                                                                                .peer
+                                                                                .valid
+                                                                        }
+                                                                        {criterion
+                                                                            .peer
+                                                                            .min !==
+                                                                        null
+                                                                            ? ` · ${criterion.peer.min}–${criterion.peer.max}`
+                                                                            : ''}
+                                                                        )
+                                                                    </span>
+                                                                </dd>
+                                                            </div>
+                                                        ),
+                                                    )}
+                                                </dl>
+                                            </details>
+                                        </div>
+                                    )}
                                     {response && (
                                         <details class="mt-2">
                                             <summary class="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">

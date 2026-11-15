@@ -1,0 +1,107 @@
+---
+import { defaultRubric, rubricCriteria } from '../lib/reflectionRubric';
+interface Props {
+    submitted?: FormData;
+}
+const { submitted } = Astro.props;
+const selected = submitted
+    ? submitted.getAll('criterion').map(String)
+    : defaultRubric.map((c) => c.criterion);
+---
+
+<fieldset class="teacher-panel mb-5 p-4" data-reflection-rubric>
+    <legend class="px-1 text-sm font-semibold text-slate-800">
+        Auto- eta koebaluazioaren errubrika
+    </legend>
+    <p class="mb-4 text-sm text-slate-500">
+        Hautatu irizpideak eta banatu pisuak (%100). Ikasleak bere burua eta
+        taldekideak irizpide berberekin baloratuko ditu: 1 (inoiz ez) – 5
+        (beti).
+    </p>
+    <div class="divide-y divide-slate-100">
+        {rubricCriteria.map((criterion) => (
+            <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+                <label class="flex min-h-11 items-center gap-3 text-sm text-slate-800">
+                    <input
+                        type="checkbox"
+                        name="criterion"
+                        value={criterion.id}
+                        checked={selected.includes(criterion.id)}
+                    />
+                    <span>
+                        {criterion.label.eu}
+                        <span class="mt-1 block text-xs font-normal text-slate-500">
+                            {criterion.self.eu}
+                        </span>
+                    </span>
+                </label>
+                <label class="teacher-label flex items-center gap-2">
+                    <span class="sr-only">
+                        {criterion.label.eu} · Pisua (%)
+                    </span>
+                    <input
+                        class="w-20"
+                        type="number"
+                        name={`weight_${criterion.id}`}
+                        min="1"
+                        max="100"
+                        step="1"
+                        required
+                        disabled={!selected.includes(criterion.id)}
+                        value={String(
+                            submitted?.get(`weight_${criterion.id}`) ?? 25,
+                        )}
+                    />
+                    <span>%</span>
+                </label>
+            </div>
+        ))}
+    </div>
+    <p
+        class="mt-3 text-sm text-slate-600"
+        role="status"
+        aria-live="polite"
+        data-weight-total
+    ></p>
+    <p class="mt-3 text-xs text-slate-500">
+        Irekitzean irizpideak eta pisuak finkatuko dira. Emaitzak 1–5 eskalan
+        erakutsiko dira; irakasleak erabakiko du ebaluazio akademikoan nola
+        erabili.
+    </p>
+</fieldset>
+
+<script>
+    const rubric = document.querySelector<HTMLElement>(
+        '[data-reflection-rubric]',
+    );
+    const update = () => {
+        if (!rubric) return;
+        rubric
+            .querySelectorAll<HTMLInputElement>('input[name="criterion"]')
+            .forEach((checkbox) => {
+                const weight = rubric.querySelector<HTMLInputElement>(
+                    `input[name="weight_${checkbox.value}"]`,
+                );
+                if (weight) weight.disabled = !checkbox.checked;
+            });
+        const total = [
+            ...rubric.querySelectorAll<HTMLInputElement>(
+                'input[name="criterion"]:checked',
+            ),
+        ].reduce(
+            (sum, checkbox) =>
+                sum +
+                Number(
+                    rubric.querySelector<HTMLInputElement>(
+                        `input[name="weight_${checkbox.value}"]`,
+                    )?.value || 0,
+                ),
+            0,
+        );
+        const output = rubric.querySelector('[data-weight-total]');
+        if (output)
+            output.textContent = `Pisuen batura: %${total}${total === 100 ? '' : ' · %100 behar da'}`;
+    };
+    rubric?.addEventListener('input', update);
+    update();
+</script>

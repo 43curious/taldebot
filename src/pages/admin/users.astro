@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import UserAccountFields from '../../components/UserAccountFields.astro';
 import { db } from '../../lib/db';
 import { classes, degrees, users } from '../../../db/schema';
@@ -129,6 +130,9 @@ const responsibilityNames = (id: number) =>
         <p class="mt-2 text-sm text-slate-500">
             Kontuak eta egungo gradu/klase ardurak leku berean kudeatu.
         </p>
+        <div class="mt-5">
+            <AdminSectionNav section="users" />
+        </div>
         {error && (
             <p role="alert" class="mt-4 text-sm text-red-700">
                 {error}

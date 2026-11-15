@@ -1,5 +1,8 @@
-import { reflectionCopy } from '../lib/reflectionQuestionnaire';
-import { useRef, useState, type SyntheticEvent } from 'react';
+import {
+    reflectionCopy,
+    type AgreementAnswer,
+} from '../lib/reflectionQuestionnaire';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { SkillSlider } from './SkillSlider';
 import { MultiSelect } from './MultiSelect';
 import {
@@ -10,6 +13,18 @@ import {
 import type { Language } from '../lib/i18n';
 import type { PreferenceKind } from '../lib/trackingTypes';
 import type { TeacherSurveyTarget } from '../lib/teacherSurveyTarget';
+function formRating(value: FormDataEntryValue | null): AgreementAnswer {
+    if (value === 'cannot_assess' || value === 'did_not_participate')
+        return value;
+    const number = Number(value);
+    return number === 1 ||
+        number === 2 ||
+        number === 3 ||
+        number === 4 ||
+        number === 5
+        ? number
+        : null;
+}
 interface Props {
     questions: Question[];
     peers: { id: number; name: string }[];
@@ -35,6 +50,8 @@ export default function CollectionSurvey({
     initialPreferences,
 }: Props) {
     const formRef = useRef<HTMLFormElement>(null);
+    const [ready, setReady] = useState(false);
+    useEffect(() => setReady(true), []);
     const [preferences, setPreferences] = useState<
         Record<PreferenceKind, number[]>
     >(initialPreferences ?? { comfort: [], preferWith: [], preferAvoid: [] });
@@ -43,6 +60,25 @@ export default function CollectionSurvey({
         [done, setDone] = useState(false);
     const tr = surveyCopy(lang);
     const reflection = reflectionCopy(lang);
+    const [step, setStep] = useState(0);
+    const headingRef = useRef<HTMLHeadingElement>(null);
+    const hasRubric = questions.some((q) => q.type === 'self-rating');
+    const steps =
+        lang === 'en'
+            ? ['The team', 'Self-assessment', 'Peer assessment', 'Reflection']
+            : ['Taldea', 'Autoebaluazioa', 'Koebaluazioa', 'Hausnarketa'];
+    const questionStep = (question: Question) =>
+        question.type === 'agreement'
+            ? 0
+            : question.type === 'self-rating'
+              ? 1
+              : question.type === 'peer-rating'
+                ? 2
+                : 3;
+    const goToStep = (next: number) => {
+        setStep(next);
+        requestAnimationFrame(() => headingRef.current?.focus());
+    };
     async function submit(event: SyntheticEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!formRef.current || saving) return;
@@ -57,7 +93,10 @@ export default function CollectionSurvey({
                     : null;
             else if (question.type === 'preference')
                 answers[question.key] = preferences[question.key];
-            else if (question.type === 'agreement') {
+            else if (
+                question.type === 'agreement' ||
+                question.type === 'self-rating'
+            ) {
                 const value = form.get(question.key);
                 answers[question.key] =
                     value === 'cannot_assess' || value === 'did_not_participate'
@@ -65,6 +104,17 @@ export default function CollectionSurvey({
                         : value
                           ? Number(value)
                           : null;
+            } else if (question.type === 'peer-rating') {
+                answers[question.key] = Object.fromEntries(
+                    peers
+                        .filter((p) => p.id !== studentId)
+                        .map((peer) => {
+                            const value = form.get(
+                                `${question.key}-${peer.id}`,
+                            );
+                            return [String(peer.id), formRating(value)];
+                        }),
+                );
             } else if (question.type === 'reflection-text')
                 answers[question.key] = String(form.get(question.key) ?? '');
             else if (question.type === 'reflection-choice') {
@@ -197,8 +247,50 @@ export default function CollectionSurvey({
                     {reflection.privacy}
                 </p>
             )}
+            {hasRubric && (
+                <div className="border-b border-slate-100 pb-4">
+                    <nav
+                        className="flex flex-wrap gap-2"
+                        aria-label={
+                            lang === 'en'
+                                ? 'Assessment steps'
+                                : 'Balorazioaren urratsak'
+                        }
+                    >
+                        {steps.map((label, index) => (
+                            <button
+                                key={label}
+                                type="button"
+                                disabled={!ready}
+                                onClick={() => goToStep(index)}
+                                aria-current={
+                                    step === index ? 'step' : undefined
+                                }
+                                className={`min-h-11 rounded-lg px-3 text-sm ${step === index ? 'bg-teal-50 font-semibold text-teal-800' : 'text-slate-500'}`}
+                            >
+                                {index + 1}. {label}
+                            </button>
+                        ))}
+                    </nav>
+                    <h2
+                        ref={headingRef}
+                        tabIndex={-1}
+                        className="mt-5 text-xl font-semibold"
+                    >
+                        {steps[step]}
+                    </h2>
+                    <p className="mt-2 text-sm text-slate-500">
+                        {lang === 'en'
+                            ? 'Assess this project only. Leave an answer blank or choose “Cannot assess” when you lack evidence.'
+                            : 'Baloratu proiektu hau bakarrik. Daturik ez baduzu, utzi hutsik edo aukeratu «Ezin dut baloratu».'}
+                    </p>
+                </div>
+            )}
             {questions.map((question) => (
-                <div key={question.key}>
+                <div
+                    key={question.key}
+                    hidden={hasRubric && questionStep(question) !== step}
+                >
                     {question.type === 'skill' ? (
                         <div className="survey-skill-group">
                             <div className="survey-skill-item">
@@ -247,7 +339,8 @@ export default function CollectionSurvey({
                                       : 'teal'
                             }
                         />
-                    ) : question.type === 'agreement' ? (
+                    ) : question.type === 'agreement' ||
+                      question.type === 'self-rating' ? (
                         <fieldset className="rounded-xl border border-slate-200 p-4">
                             <legend className="px-1 text-sm font-semibold text-slate-900">
                                 {question.label[lang]}
@@ -255,21 +348,42 @@ export default function CollectionSurvey({
                             <p className="mb-3 text-xs text-slate-500">
                                 {question.explanation[lang]}
                             </p>
-                            <div className="grid gap-2 sm:grid-cols-5">
+                            <div
+                                className={
+                                    question.type === 'self-rating'
+                                        ? 'grid grid-cols-5 gap-2'
+                                        : 'grid gap-2 sm:grid-cols-5'
+                                }
+                            >
                                 {question.options.anchors.map(
                                     (anchor, index) => (
                                         <label
                                             key={index}
-                                            className="flex min-h-11 items-center gap-2 text-sm text-slate-700"
+                                            className={
+                                                question.type === 'self-rating'
+                                                    ? 'flex min-h-11 flex-col items-center gap-1 rounded-lg border border-slate-200 px-1 py-3 text-center text-sm text-slate-700 has-[:checked]:border-teal-600 has-[:checked]:bg-teal-50'
+                                                    : 'flex min-h-11 items-center gap-2 text-sm text-slate-700'
+                                            }
                                         >
                                             <input
                                                 type="radio"
                                                 name={question.key}
                                                 value={index + 1}
                                             />
-                                            <span>
-                                                {index + 1} · {anchor[lang]}
-                                            </span>
+                                            {question.type === 'self-rating' ? (
+                                                <>
+                                                    <span className="font-medium">
+                                                        {index + 1}
+                                                    </span>
+                                                    <span className="text-xs">
+                                                        {anchor[lang]}
+                                                    </span>
+                                                </>
+                                            ) : (
+                                                <span>
+                                                    {index + 1} · {anchor[lang]}
+                                                </span>
+                                            )}
                                         </label>
                                     ),
                                 )}
@@ -300,6 +414,72 @@ export default function CollectionSurvey({
                                         <span>{label}</span>
                                     </label>
                                 ))}
+                            </div>
+                        </fieldset>
+                    ) : question.type === 'peer-rating' ? (
+                        <fieldset className="rounded-xl border border-slate-200 p-4">
+                            <legend className="px-1 text-sm font-semibold text-slate-900">
+                                {question.label[lang]}
+                            </legend>
+                            <p className="mb-3 text-xs text-slate-500">
+                                {question.explanation[lang]}
+                            </p>
+                            <div className="divide-y divide-slate-100">
+                                {peers
+                                    .filter((peer) => peer.id !== studentId)
+                                    .map((peer) => (
+                                        <label
+                                            key={peer.id}
+                                            className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-slate-700"
+                                        >
+                                            <span>{peer.name}</span>
+                                            <select
+                                                name={`${question.key}-${peer.id}`}
+                                                className="max-w-full"
+                                            >
+                                                <option value="">
+                                                    {
+                                                        question.options
+                                                            .unknown[lang]
+                                                    }
+                                                </option>
+                                                {question.options.anchors.map(
+                                                    (anchor, index) => (
+                                                        <option
+                                                            key={index}
+                                                            value={index + 1}
+                                                        >
+                                                            {index + 1} ·{' '}
+                                                            {anchor[lang]}
+                                                        </option>
+                                                    ),
+                                                )}
+                                                <option value="cannot_assess">
+                                                    {
+                                                        question.options
+                                                            .cannot_assess[lang]
+                                                    }
+                                                </option>
+                                                <option value="did_not_participate">
+                                                    {
+                                                        question.options
+                                                            .did_not_participate[
+                                                            lang
+                                                        ]
+                                                    }
+                                                </option>
+                                            </select>
+                                        </label>
+                                    ))}
+                                {!peers.some(
+                                    (peer) => peer.id !== studentId,
+                                ) && (
+                                    <p className="py-3 text-sm text-slate-500">
+                                        {lang === 'en'
+                                            ? 'There are no other members in this team.'
+                                            : 'Ez dago beste kiderik talde honetan.'}
+                                    </p>
+                                )}
                             </div>
                         </fieldset>
                     ) : question.type === 'reflection-text' ? (
@@ -415,40 +595,68 @@ export default function CollectionSurvey({
             {questions.some((q) => q.type === 'skill') && (
                 <p className="text-xs text-slate-500">{tr.scale}</p>
             )}
-            <p className="text-xs leading-relaxed text-slate-500">
-                {teacherTarget
-                    ? lang === 'en'
-                        ? 'The student’s currently responsible teachers and master administrators can see these answers.'
-                        : 'Ikaslearen egungo irakasle arduradunek eta master administratzaileek ikus ditzakete erantzun hauek.'
-                    : tr.privacy}
-            </p>
-            <label className="flex min-h-11 items-start gap-3 text-sm leading-relaxed text-slate-600">
-                <input
-                    name="consent"
-                    type="checkbox"
-                    required
-                    className="mt-1 shrink-0"
-                />
-                <span>
+            <div hidden={hasRubric && step !== 3} className="space-y-5">
+                <p className="text-xs leading-relaxed text-slate-500">
                     {teacherTarget
                         ? lang === 'en'
-                            ? 'I confirm I am entering these answers on the student’s behalf.'
-                            : 'Erantzun hauek ikaslearen partez sartzen ari naizela baieztatzen dut.'
-                        : tr.consent}
-                </span>
-            </label>
-            {error && (
-                <p role="alert" className="text-sm text-red-700">
-                    {error}
+                            ? 'The student’s currently responsible teachers and master administrators can see these answers.'
+                            : 'Ikaslearen egungo irakasle arduradunek eta master administratzaileek ikus ditzakete erantzun hauek.'
+                        : tr.privacy}
                 </p>
+                <label className="flex min-h-11 items-start gap-3 text-sm leading-relaxed text-slate-600">
+                    <input
+                        name="consent"
+                        type="checkbox"
+                        required
+                        className="mt-1 shrink-0"
+                    />
+                    <span>
+                        {teacherTarget
+                            ? lang === 'en'
+                                ? 'I confirm I am entering these answers on the student’s behalf.'
+                                : 'Erantzun hauek ikaslearen partez sartzen ari naizela baieztatzen dut.'
+                            : tr.consent}
+                    </span>
+                </label>
+                {error && (
+                    <p role="alert" className="text-sm text-red-700">
+                        {error}
+                    </p>
+                )}
+                <button
+                    type="submit"
+                    disabled={!ready || saving}
+                    className="teacher-button teacher-button-primary"
+                >
+                    {saving ? tr.sending : tr.send}
+                </button>
+            </div>
+            {hasRubric && (
+                <div className="flex flex-wrap justify-between gap-3 border-t border-slate-100 pt-4">
+                    {step > 0 ? (
+                        <button
+                            type="button"
+                            disabled={!ready}
+                            className="teacher-button"
+                            onClick={() => goToStep(step - 1)}
+                        >
+                            {lang === 'en' ? '← Previous' : '← Aurrekoa'}
+                        </button>
+                    ) : (
+                        <span />
+                    )}
+                    {step < 3 && (
+                        <button
+                            type="button"
+                            disabled={!ready}
+                            className="teacher-button teacher-button-primary"
+                            onClick={() => goToStep(step + 1)}
+                        >
+                            {lang === 'en' ? 'Next →' : 'Hurrengoa →'}
+                        </button>
+                    )}
+                </div>
             )}
-            <button
-                type="submit"
-                disabled={saving}
-                className="teacher-button teacher-button-primary"
-            >
-                {saving ? tr.sending : tr.send}
-            </button>
         </form>
     );
 }

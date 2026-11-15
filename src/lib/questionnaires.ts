@@ -6,6 +6,7 @@ import type {
     ActivityCollaborationAnswer,
 } from './reflectionQuestionnaire';
 import type { PreferenceKind } from './trackingTypes';
+import { criterionId } from './reflectionRubric';
 
 const wording = z.object({
     eu: z.string().trim().min(1).max(500),
@@ -18,7 +19,37 @@ const explanation = z.object({
 const skillNames = localizedSkillGroups('eu').flatMap((group) =>
     group.skills.map((skill) => skill.name),
 );
+const ratingOptions = z.object({
+    anchors: z.array(wording).length(5),
+    cannot_assess: wording,
+    did_not_participate: wording,
+    unknown: wording,
+});
 export const questionSchema = z.discriminatedUnion('type', [
+    z.object({
+        type: z.literal('self-rating'),
+        key: z
+            .string()
+            .regex(/^self_(responsibility|contribution|listening|initiative)$/),
+        criterion: criterionId,
+        criterionLabel: wording,
+        weight: z.number().int().min(1).max(100),
+        label: wording,
+        explanation,
+        options: ratingOptions,
+    }),
+    z.object({
+        type: z.literal('peer-rating'),
+        key: z
+            .string()
+            .regex(/^peer_(responsibility|contribution|listening|initiative)$/),
+        criterion: criterionId,
+        criterionLabel: wording,
+        weight: z.number().int().min(1).max(100),
+        label: wording,
+        explanation,
+        options: ratingOptions,
+    }),
     z.object({
         type: z.literal('skill'),
         key: z
@@ -109,7 +140,10 @@ export type QuestionAnswers = Record<
     | number[]
     | string
     | AgreementAnswer
-    | Record<string, 'worked' | 'never' | ActivityCollaborationAnswer>
+    | Record<
+          string,
+          'worked' | 'never' | ActivityCollaborationAnswer | AgreementAnswer
+      >
 >;
 export type SurveyAudienceSnapshot = {
     className: string;

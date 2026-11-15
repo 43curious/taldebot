@@ -42,6 +42,7 @@ import {
     deleteProject,
 } from '../projectLifecycle';
 import { surveyExportRows } from '../surveyExport';
+import { reflectionSummary } from '../reflectionSummary';
 
 let f: Awaited<ReturnType<typeof testDatabase>>;
 beforeEach(async () => {
@@ -143,6 +144,14 @@ async function setup() {
     };
 }
 const answers = (extra: Record<string, unknown> = {}) => ({
+    self_responsibility: null,
+    self_contribution: null,
+    self_listening: null,
+    self_initiative: null,
+    peer_responsibility: {},
+    peer_contribution: {},
+    peer_listening: {},
+    peer_initiative: {},
     team_overall: 5,
     team_workload: 2,
     team_communication: 'cannot_assess',
@@ -236,6 +245,77 @@ it('validates agreement, activity-scoped peers, optional text and explicit unkno
             [2],
         ),
     ).toThrow();
+});
+it('freezes a chosen rubric and validates peer assessments against the original team on submission', async () => {
+    const s = await setup();
+    const assignment = await s.confirm();
+    const rubric = [
+        { criterion: 'responsibility' as const, weight: 60 },
+        { criterion: 'contribution' as const, weight: 40 },
+    ];
+    const id = await launchReflection(s.db, s.access, {
+        projectId: s.project.id,
+        assignmentId: assignment.id,
+        classId: s.group.id,
+        launchKey: randomUUID(),
+        rubric,
+    });
+    const target = {
+        access: s.access,
+        surveyId: id,
+        studentId: s.people[0].id,
+    };
+    await expect(
+        submitCollectionSurvey(
+            s.db,
+            target,
+            {
+                peer_responsibility: { [s.people[3].id]: 5 },
+            },
+            true,
+        ),
+    ).rejects.toThrow();
+    expect(await s.db.query.surveyResponses.findMany()).toHaveLength(0);
+    await submitCollectionSurvey(
+        s.db,
+        target,
+        {
+            self_responsibility: 5,
+            self_contribution: 1,
+            peer_responsibility: { [s.people[1].id]: 4 },
+            peer_contribution: { [s.people[1].id]: 3 },
+        },
+        true,
+    );
+    const context = await requireSurvey(s.db, s.access, id);
+    const responses = await s.db.query.surveyResponses.findMany();
+    const [team] = reflectionSummary(
+        context.survey.assignmentSnapshot!,
+        context.version.questions,
+        responses,
+    );
+    expect(team.members[0].self).toBeCloseTo(3.4);
+    expect(team.members[1].peer).toBeCloseTo(3.6);
+    expect(await s.db.query.activityCollaborations.findMany()).toHaveLength(0);
+    const rows = surveyExportRows(context, responses, [context.version]);
+    const exported = rows.find(
+        (row) => row['Galdera gakoa'] === 'peer_responsibility',
+    )!;
+    expect(exported['Irizpidearen pisua (%)']).toBe(60);
+    expect(JSON.parse(exported['Erantzuna JSON'])).toEqual({
+        [s.people[1].id]: 4,
+        [s.people[2].id]: null,
+    });
+    await closeSurvey(s.db, s.access, id);
+    await launchReflection(s.db, s.access, {
+        projectId: s.project.id,
+        assignmentId: assignment.id,
+        classId: s.group.id,
+        launchKey: randomUUID(),
+    });
+    expect((await requireSurvey(s.db, s.access, id)).version.questions).toEqual(
+        reflectionQuestions(rubric),
+    );
 });
 it.each(['manual', 'random', 'location', 'survey'] as const)(
     'launches only explicitly confirmed %s teams without preparation responses',

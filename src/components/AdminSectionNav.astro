@@ -1,0 +1,36 @@
+---
+interface Props {
+    section: 'surveys' | 'users';
+}
+const { section } = Astro.props;
+const links =
+    section === 'surveys'
+        ? [
+              { href: '/admin/surveys', label: 'Inkestak' },
+              { href: '/admin/questionnaires', label: 'Galdera-sortak' },
+              { href: '/admin/survey-trial', label: 'Inkesta probatu' },
+          ]
+        : [
+              { href: '/admin/users', label: 'Kontuak eta ardurak' },
+              {
+                  href: '/admin/identity-review',
+                  label: 'Identitateak berrikusi',
+              },
+          ];
+---
+
+<nav
+    class="teacher-tabs mb-6"
+    aria-label={
+        section === 'surveys' ? 'Inkesten aukerak' : 'Erabiltzaileen aukerak'
+    }
+>
+    {links.map((link) => (
+        <a
+            href={link.href}
+            aria-current={Astro.url.pathname === link.href ? 'page' : undefined}
+        >
+            {link.label}
+        </a>
+    ))}
+</nav>

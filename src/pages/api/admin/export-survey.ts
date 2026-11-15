@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { inArray, eq } from 'drizzle-orm';
 import Papa from 'papaparse';
 import { surveyExportRows } from '../../../lib/surveyExport';
+import { reflectionAssessmentRows } from '../../../lib/reflectionSummary';
 import { db } from '../../../lib/db';
 import { surveyResponses, questionnaireVersions } from '../../../../db/schema';
 import { requireSurvey } from '../../../lib/surveyCollections';
@@ -28,12 +29,40 @@ export const GET: APIRoute = async ({ url, locals }) => {
                 responses.map((row) => row.versionId),
             ),
         });
-        const rows = surveyExportRows(context, responses, versions);
+        const assessment = url.searchParams.get('view') === 'assessment';
+        if (
+            assessment &&
+            (survey.kind !== 'reflection' || !survey.assignmentSnapshot)
+        )
+            throw new InputError(
+                'Inkesta honek ez du talde-ebaluaziorik.',
+                409,
+            );
+        const rows: Record<string, string | number>[] =
+            assessment && survey.assignmentSnapshot
+                ? reflectionAssessmentRows(
+                      survey.assignmentSnapshot,
+                      context.version.questions,
+                      responses,
+                  ).map((row) => ({
+                      'Inkestaren IDa': survey.id,
+                      Inkesta: survey.name,
+                      'Hasiera-data': survey.launchedAt,
+                      'Itxiera-data': survey.closedAt ?? '',
+                      'Galdera-sortaren bertsioa': context.version.id,
+                      ...row,
+                  }))
+                : surveyExportRows(context, responses, versions);
+        if (!rows.length)
+            throw new InputError(
+                'Inkesta honek ez du auto- eta koebaluazioaren errubrikarik.',
+                409,
+            );
         const csv = Papa.unparse(rows, { escapeFormulae: true });
         return new Response('\uFEFF' + csv, {
             headers: {
                 'Content-Type': 'text/csv; charset=utf-8',
-                'Content-Disposition': `attachment; filename="inkesta-${survey.id}.csv"`,
+                'Content-Disposition': `attachment; filename="${assessment ? 'ebaluazioa' : 'inkesta'}-${survey.id}.csv"`,
                 'Cache-Control': 'private, no-store',
             },
         });

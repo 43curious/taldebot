@@ -31,7 +31,8 @@ const name = (id: number) =>
                         ) : (
                             'Hautaketa hutsa'
                         )
-                    ) : question.type === 'agreement' ? (
+                    ) : question.type === 'agreement' ||
+                      question.type === 'self-rating' ? (
                         typeof answer === 'number' ? (
                             `${answer} / 5 · ${question.options.anchors[answer - 1].eu}`
                         ) : answer === 'cannot_assess' ? (
@@ -68,25 +69,42 @@ const name = (id: number) =>
                             {peers.map((peer) => (
                                 <li>
                                     {peer.studentName} ·{' '}
-                                    {question.type === 'activity-collaboration'
-                                        ? answer[String(peer.studentId)] ===
-                                          'yes'
-                                            ? question.options.yes.eu
+                                    {question.type === 'peer-rating'
+                                        ? typeof answer[
+                                              String(peer.studentId)
+                                          ] === 'number'
+                                            ? `${answer[String(peer.studentId)]} / 5`
                                             : answer[String(peer.studentId)] ===
-                                                'no'
-                                              ? question.options.no.eu
+                                                'cannot_assess'
+                                              ? question.options.cannot_assess
+                                                    .eu
                                               : answer[
                                                       String(peer.studentId)
-                                                  ] === 'unsure'
-                                                ? question.options.unsure.eu
+                                                  ] === 'did_not_participate'
+                                                ? question.options
+                                                      .did_not_participate.eu
                                                 : question.options.unknown.eu
-                                        : answer[String(peer.studentId)] ===
-                                            'worked'
-                                          ? 'Elkarrekin lan egin dugu'
+                                        : question.type ===
+                                            'activity-collaboration'
+                                          ? answer[String(peer.studentId)] ===
+                                            'yes'
+                                              ? question.options.yes.eu
+                                              : answer[
+                                                      String(peer.studentId)
+                                                  ] === 'no'
+                                                ? question.options.no.eu
+                                                : answer[
+                                                        String(peer.studentId)
+                                                    ] === 'unsure'
+                                                  ? question.options.unsure.eu
+                                                  : question.options.unknown.eu
                                           : answer[String(peer.studentId)] ===
-                                              'never'
-                                            ? 'Inoiz ez dugu elkarrekin lan egin'
-                                            : 'Erantzunik gabe'}
+                                              'worked'
+                                            ? 'Elkarrekin lan egin dugu'
+                                            : answer[String(peer.studentId)] ===
+                                                'never'
+                                              ? 'Inoiz ez dugu elkarrekin lan egin'
+                                              : 'Erantzunik gabe'}
                                 </li>
                             ))}
                         </ul>

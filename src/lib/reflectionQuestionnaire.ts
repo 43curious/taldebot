@@ -1,5 +1,10 @@
 import type { Question, SurveyAudienceSnapshot } from './questionnaires';
 import type { Language } from './i18n';
+import {
+    defaultRubric,
+    rubricQuestions,
+    type ReflectionRubric,
+} from './reflectionRubric';
 
 export const agreementKeys = [
     'team_overall',
@@ -27,7 +32,9 @@ export type ReflectionAssignment = {
         }[];
     }[];
 };
-export function reflectionQuestions(): Question[] {
+export function reflectionQuestions(
+    rubric: ReflectionRubric = defaultRubric,
+): Question[] {
     const eu = reflectionCopy('eu'),
         en = reflectionCopy('en');
     const choiceOptions = {
@@ -73,6 +80,7 @@ export function reflectionQuestions(): Question[] {
                 en: 'Agreement scale · 1–5. Not an academic grade.',
             },
         })),
+        ...rubricQuestions(rubric),
         {
             type: 'activity-collaboration',
             options: {

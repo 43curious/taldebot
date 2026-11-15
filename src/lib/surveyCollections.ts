@@ -1,4 +1,5 @@
 import { reflectionTeam } from './reflectionQuestionnaire';
+import { ratingAnswerSchema } from './reflectionRubric';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, inArray, isNull, notInArray, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -572,14 +573,24 @@ export function validateSurveyAnswers(
                 throw new InputError('Hautatutako kideak ez dira baliodunak.');
             choices.push(...ids);
             answers[question.key] = ids;
-        } else if (question.type === 'agreement') {
-            answers[question.key] = z
-                .union([
-                    z.number().int().min(1).max(5),
-                    z.enum(['cannot_assess', 'did_not_participate']),
-                ])
-                .nullable()
-                .parse(value ?? null);
+        } else if (
+            question.type === 'agreement' ||
+            question.type === 'self-rating'
+        ) {
+            answers[question.key] = ratingAnswerSchema.parse(value ?? null);
+        } else if (question.type === 'peer-rating') {
+            const ratings = z.record(ratingAnswerSchema).parse(value ?? {});
+            if (
+                Object.keys(ratings).some(
+                    (key) =>
+                        String(Number(key)) !== key ||
+                        !allowed.has(Number(key)),
+                )
+            )
+                throw new InputError(
+                    'Baloratutako kideak ez dira talde honetakoak.',
+                );
+            answers[question.key] = ratings;
         } else if (question.type === 'reflection-text') {
             answers[question.key] = z
                 .string()

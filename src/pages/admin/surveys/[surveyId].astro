@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import ReflectionDebrief from '../../../components/ReflectionDebrief.astro';
+import SurveyInvitations from '../../../components/SurveyInvitations';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import SurveyResponseView from '../../../components/SurveyResponseView.astro';
 import { teacherSurveyHref } from '../../../lib/teacherSurveyTarget';
@@ -95,16 +96,27 @@ const query = new URLSearchParams({
 });
 ---
 
-<AdminLayout title={survey.name}>
+<AdminLayout
+    title={survey.name}
+    activePath={survey.kind === 'reflection' ? '/admin/reflections' : undefined}
+>
     <section class="teacher-page mx-auto max-w-4xl">
         <a
-            href={`/admin/surveys?${query}`}
+            href={
+                survey.kind === 'reflection'
+                    ? `/admin/reflections?${query}`
+                    : `/admin/surveys?${query}`
+            }
             class="mb-4 inline-flex min-h-11 items-center text-sm text-slate-500"
         >
-            ← Inkestak
+            ← {survey.kind === 'reflection' ? 'Balorazioak' : 'Inkestak'}
         </a>
         <header class="mb-6">
-            <h1>{survey.name}</h1>
+            <h1>
+                {survey.kind === 'reflection'
+                    ? survey.projectName || survey.name
+                    : survey.name}
+            </h1>
             {survey.kind === 'reflection' && (
                 <p class="mt-2 text-xs text-slate-500">
                     Proiektu osteko balorazioa · Irakasleen informazio pribatua
@@ -167,12 +179,44 @@ const query = new URLSearchParams({
                     Erantzunak CSV
                 </a>
             )}
+            {responses.length > 0 &&
+                version.questions.some((q) => q.type === 'self-rating') && (
+                    <a
+                        href={`/api/admin/export-survey?surveyId=${survey.id}&view=assessment`}
+                        class="teacher-button"
+                    >
+                        Auto- eta koebaluazioa CSV
+                    </a>
+                )}
         </div>
-        <p class="mb-5 text-xs leading-relaxed text-slate-500">
-            Inkesta honek v{version.version} mantentzen du. Erantzunak
-            ikaslearen partez sartzean irakaslea erregistratzen da. Beste
-            inkesta baten osatze-egoera ez da aldatzen.
-        </p>
+        {survey.kind !== 'reflection' && (
+            <p class="mb-5 text-xs leading-relaxed text-slate-500">
+                Inkesta honek v{version.version} mantentzen du. Erantzunak
+                ikaslearen partez sartzean irakaslea erregistratzen da. Beste
+                inkesta baten osatze-egoera ez da aldatzen.
+            </p>
+        )}
+        {canSubmit &&
+            audience.some(
+                (person) =>
+                    !responses.some((r) => r.studentId === person.studentId),
+            ) && (
+                <details class="teacher-panel mb-5 p-4 sm:p-5">
+                    <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-700">
+                        Ikasleentzako estekak prestatu
+                    </summary>
+                    <SurveyInvitations
+                        client:load
+                        surveyId={survey.id}
+                        pending={audience.filter(
+                            (person) =>
+                                !responses.some(
+                                    (r) => r.studentId === person.studentId,
+                                ),
+                        )}
+                    />
+                </details>
+            )}
         {survey.kind === 'reflection' ? (
             <ReflectionDebrief
                 context={context}

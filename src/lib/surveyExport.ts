@@ -27,7 +27,8 @@ export function surveyExportRows(
         return version.questions.map((question) => {
             const answer = response.answers[question.key];
             const peers =
-                question.type === 'activity-collaboration'
+                question.type === 'activity-collaboration' ||
+                question.type === 'peer-rating'
                     ? (team?.members
                           .filter((p) => p.studentId !== person.studentId)
                           .map((p) => p.studentId) ?? [])
@@ -40,7 +41,8 @@ export function surveyExportRows(
                         ? Object.keys(answer).map(Number)
                         : [];
             const exportedAnswer =
-                question.type === 'activity-collaboration'
+                question.type === 'activity-collaboration' ||
+                question.type === 'peer-rating'
                     ? Object.fromEntries(
                           peers.map((id) => [
                               String(id),
@@ -95,6 +97,8 @@ export function surveyExportRows(
                         : '',
                 'Galdera gakoa': question.key,
                 'Galdera mota': question.type,
+                'Irizpidearen pisua (%)':
+                    'weight' in question ? question.weight : '',
                 'Galdera EU': question.label.eu,
                 'Galdera EN': question.label.en,
                 'Aukeren testua JSON':
@@ -108,9 +112,14 @@ export function surveyExportRows(
                         ? '1–10 (autoebaluazioa)'
                         : question.type === 'agreement'
                           ? '1–5 (adostasuna / agreement)'
-                          : '',
+                          : question.type === 'self-rating' ||
+                              question.type === 'peer-rating'
+                            ? '1–5 (maiztasuna / frequency)'
+                            : '',
                 'Erantzunen esanahia':
-                    question.type === 'agreement'
+                    question.type === 'agreement' ||
+                    question.type === 'self-rating' ||
+                    question.type === 'peer-rating'
                         ? JSON.stringify({
                               anchors: {
                                   eu: question.options.anchors.map((a) => a.eu),

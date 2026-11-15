@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import { db } from '../../lib/db';
 import { identityReviews } from '../../../db/schema';
 import { isNull } from 'drizzle-orm';
@@ -39,6 +40,9 @@ const [reviews, people] = await Promise.all([
 <AdminLayout title="Identitateak berrikusi">
     <section class="teacher-page">
         <h1>Identitateak berrikusi</h1>
+        <div class="mt-5">
+            <AdminSectionNav section="users" />
+        </div>
         <p class="mt-2 text-sm text-slate-500">
             Jatorrizko erregistroak gordeta daude. Ez dira izen bereko pertsonak
             automatikoki batzen. Aukeratu identitate ziurra, edo berretsi
