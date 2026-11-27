@@ -17,9 +17,9 @@
 .teacher-tabs :is(a[aria-current=page], button[aria-selected=true]) { background: #f0fdfa; color: #0f766e; font-weight: 600; }
 .teacher-tabs :is(a, button[role=tab]):hover { background: #f8fafc; }
 .teacher-menu { position: relative; }
-.teacher-menu > summary { display: flex; align-items: center; justify-content: center; list-style: none; cursor: pointer; padding: .5rem .75rem; border-radius: .5rem; color: #64748b; }
+:where(.teacher-menu) > summary { display: flex; align-items: center; justify-content: center; list-style: none; cursor: pointer; padding: .5rem .75rem; border-radius: .5rem; color: #64748b; }
 .teacher-menu > summary::-webkit-details-marker { display: none; }
-.teacher-menu > summary:hover { background: #f1f5f9; }
+:where(.teacher-menu) > summary:hover { background: #f1f5f9; }
 .teacher-menu-content { position: absolute; right: 0; top: 100%; z-index: 20; width: 15rem; padding: .4rem; border: 1px solid var(--teacher-border); border-radius: .6rem; background: white; box-shadow: 0 8px 24px #0f172a12; }
 .teacher-menu-content :is(a, button) { display: flex; align-items: center; min-height: 2.75rem; padding: .5rem .75rem; width: 100%; text-align: left; font-size: .875rem; border-radius: .3rem; }
 .teacher-menu-content :is(a, button):hover { background: #f8fafc; }

@@ -1,8 +1,7 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import AdminSectionNav from '../../components/AdminSectionNav.astro';
-import ClassSelector from '../../components/ClassSelector.astro';
+import ClassWorkspaceHeader from '../../components/ClassWorkspaceHeader.astro';
 import ClassGraph from '../../components/ClassGraph';
 import { db } from '../../lib/db';
 import {
@@ -281,21 +280,22 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
 ---
 
 <AdminLayout title="Harremanen mapa" fullScreen>
-    <section class="teacher-page graph-page" aria-labelledby="graph-heading">
-        <h1 id="graph-heading" class="sr-only">
-            Harremanen mapa
-        </h1>
-        <header class="graph-page-header">
-            <AdminSectionNav section="classes" scope={scope} class="graph-page-nav" />
-            <ClassSelector degrees={allDegrees} scope={scope} compact />
-            <details class="graph-project-menu teacher-menu">
-                <summary aria-label="Maparen testuingurua">
+    <section
+        class="teacher-page graph-page flex min-h-0 flex-1 flex-col"
+        aria-labelledby="classes-heading"
+    >
+        <ClassWorkspaceHeader degrees={allDegrees} scope={scope}>
+            <details slot="actions" class="teacher-menu">
+                <summary
+                    class="teacher-button"
+                    aria-label="Maparen testuingurua"
+                >
                     Testuingurua
                 </summary>
                 <form
                     method="GET"
                     id="graph-project-form"
-                    class="teacher-menu-content"
+                    class="teacher-menu-content max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain"
                 >
                     <input type="hidden" name="degree" value={scope.degree} />
                     <input
@@ -362,8 +362,8 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
                     <button class="teacher-button mt-3">Ikusi</button>
                 </form>
             </details>
-        </header>
-        <div class="graph-page-canvas">
+        </ClassWorkspaceHeader>
+        <div class="graph-page-canvas teacher-panel relative isolate min-h-0 flex-1 overflow-hidden">
             {scope.selectedClass ? (
                 <ClassGraph
                     client:load
@@ -395,37 +395,11 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
 </AdminLayout>
 <style>
     .graph-page {
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        padding: 0;
-    }
-    .graph-page-header {
-        position: relative;
-        z-index: 25;
-        flex-shrink: 0;
-        display: grid;
-        grid-template-columns: minmax(0, 680px) 1fr auto;
-        align-items: end;
-        gap: 8px 16px;
-        padding: 12px 24px;
-        border-bottom: 1px solid #e2e8f0;
-        background: #fff;
-    }
-    .graph-page-header :global(.graph-page-nav) {
-        grid-column: 1 / -1;
-    }
-    .graph-page-canvas {
-        flex: 1;
-        min-height: 0;
-        position: relative;
+        padding-bottom: 0;
     }
     .graph-page-canvas :global(astro-island) {
         display: block;
         height: 100%;
-    }
-    .graph-project-menu {
-        grid-column: -2;
     }
     .graph-page-empty {
         display: grid;
@@ -433,31 +407,6 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
         text-align: center;
         height: 100%;
         padding: 24px;
-    }
-    @media (max-width: 1023px) {
-        .graph-page-header :global(.graph-page-nav) {
-            padding-left: 3rem;
-        }
-    }
-    @media (max-width: 639px) {
-        .graph-page-header {
-            grid-template-columns: minmax(0, 1fr) auto;
-            gap: 8px;
-            padding: 12px;
-        }
-        .graph-page-header :global(.graph-scope) {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-        }
-        .graph-page-header :global(select) {
-            width: 100%;
-            padding-right: 24px;
-            font-size: 12px;
-        }
-        .graph-project-menu :global(summary) {
-            font-size: 12px;
-            padding-inline: 8px;
-        }
     }
 </style>
 <script>

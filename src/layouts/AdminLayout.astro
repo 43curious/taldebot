@@ -26,13 +26,17 @@ const { title, fullScreen = false } = Astro.props;
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
             </button>
-            {fullScreen ? <main class="h-dvh overflow-hidden"><slot /></main> : <div class="py-10 pt-20 lg:pt-10">
-                <main>
-                    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-                        <slot />
-                    </div>
-                </main>
-            </div>}
+            <main class:list={[
+                "pt-20 lg:pt-10",
+                fullScreen ? "flex h-dvh flex-col overflow-hidden pb-4" : "pb-10",
+            ]}>
+                <div class:list={[
+                    "mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8",
+                    { "flex min-h-0 flex-1 flex-col": fullScreen },
+                ]}>
+                    <slot />
+                </div>
+            </main>
         </div>
     </div>
 </Layout>

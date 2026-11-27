@@ -21,8 +21,10 @@ const { degrees, scope, compact = false, hiddenFields = {} } = Astro.props;
 <form
     method="GET"
     class:list={[
-        'class-selector grid gap-3 sm:grid-cols-2',
-        { 'mb-5': !compact, 'graph-scope': compact },
+        'class-selector grid',
+        compact
+            ? 'max-w-2xl grid-cols-2 gap-2 sm:gap-3'
+            : 'mb-5 gap-3 sm:grid-cols-2',
     ]}
 >
     {Object.entries(hiddenFields).map(([name, value]) => (

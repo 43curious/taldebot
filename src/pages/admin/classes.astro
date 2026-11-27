@@ -1,8 +1,7 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import AdminSectionNav from '../../components/AdminSectionNav.astro';
-import ClassSelector from '../../components/ClassSelector.astro';
+import ClassWorkspaceHeader from '../../components/ClassWorkspaceHeader.astro';
 import ClassWorkspaceNav from '../../components/ClassWorkspaceNav.astro';
 import { selectClassScope } from '../../lib/classSelection';
 import { db } from '../../lib/db';
@@ -457,23 +456,19 @@ if (viewClass) viewParams.set('class', String(viewClass));
         class="classes-page teacher-page"
         aria-labelledby="classes-heading"
     >
-        <header class="mb-6 flex flex-wrap items-end justify-between gap-5">
-            <div>
-                <h1 id="classes-heading">Klaseak</h1>
-                <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">
-                    {editing
-                        ? 'Antolatu graduak eta klaseak. Ireki ikasle bat bere datuak aldatzeko.'
-                        : 'Aurkitu zure klasea eta kontsultatu ikasleen datuak.'}
-                </p>
-            </div>
+        <ClassWorkspaceHeader
+            degrees={allDegrees}
+            scope={classScope}
+            showSelector={!editing}
+        >
             <a
+                slot="actions"
                 href={`/admin/classes?${viewParams}`}
                 class="teacher-button"
             >
                 {editing ? '← Zerrendara' : 'Klaseak editatu'}
             </a>
-        </header>
-        <AdminSectionNav section="classes" scope={classScope} class="mb-5" />
+        </ClassWorkspaceHeader>
         {editing && (
             <p class="mb-5 text-xs text-slate-500">
                 {allDegrees.length} gradu · {groups.size} klase · {studentCount}{' '}
@@ -564,7 +559,6 @@ if (viewClass) viewParams.set('class', String(viewClass));
             </>
         ) : (
             <>
-                <ClassSelector degrees={allDegrees} scope={classScope} />
                 {classScope.selectedClass && <ClassWorkspaceNav degree={classScope.degree} classId={classScope.selectedClass.id} />}
                 {classScope.selectedClass && (
                     <form
