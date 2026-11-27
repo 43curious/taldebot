@@ -96,10 +96,7 @@ const query = new URLSearchParams({
 });
 ---
 
-<AdminLayout
-    title={survey.name}
-    activePath={survey.kind === 'reflection' ? '/admin/reflections' : undefined}
->
+<AdminLayout title={survey.name}>
     <section class="teacher-page mx-auto max-w-4xl">
         <a
             href={

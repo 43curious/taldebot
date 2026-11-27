@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import ClassWorkspaceNav from '../../components/ClassWorkspaceNav.astro';
 import { selectClassScope } from '../../lib/classSelection';
@@ -442,6 +443,13 @@ if (unassignedClasses.length)
         name: 'Gradurik gabe',
         classes: unassignedClasses,
     });
+const viewParams = new URLSearchParams();
+if (!editing) viewParams.set('mode', 'edit');
+if (search) viewParams.set('q', search);
+const viewDegree = selectedDegree || classScope.degree;
+if (viewDegree) viewParams.set('degree', viewDegree);
+const viewClass = activeClassId || classScope.selectedClass?.id;
+if (viewClass) viewParams.set('class', String(viewClass));
 ---
 
 <AdminLayout title="Klaseen kudeaketa">
@@ -458,36 +466,14 @@ if (unassignedClasses.length)
                         : 'Aurkitu zure klasea eta kontsultatu ikasleen datuak.'}
                 </p>
             </div>
-            <nav
-                aria-label="Klaseen ikuspegia"
-                class="inline-flex gap-1 rounded-lg border border-slate-200 bg-white p-1"
+            <a
+                href={`/admin/classes?${viewParams}`}
+                class="teacher-button"
             >
-                <a
-                    href={`/admin/classes?${new URLSearchParams({ q: search, degree: selectedDegree || classScope.degree, ...(activeClassId ? { class: String(activeClassId) } : {}) })}`}
-                    aria-current={!editing ? 'page' : undefined}
-                    class:list={[
-                        'flex min-h-11 items-center rounded-lg px-4 text-sm font-medium',
-                        !editing
-                            ? 'bg-teal-600 text-white'
-                            : 'text-slate-600 hover:bg-slate-50',
-                    ]}
-                >
-                    Arakatu
-                </a>
-                <a
-                    href={`/admin/classes?${new URLSearchParams({ mode: 'edit', q: search, degree: selectedDegree || classScope.degree, class: String(activeClassId || classScope.selectedClass?.id || '') })}`}
-                    aria-current={editing ? 'page' : undefined}
-                    class:list={[
-                        'flex min-h-11 items-center rounded-lg px-4 text-sm font-medium',
-                        editing
-                            ? 'bg-teal-600 text-white'
-                            : 'text-slate-600 hover:bg-slate-50',
-                    ]}
-                >
-                    Editatu
-                </a>
-            </nav>
+                {editing ? '← Zerrendara' : 'Klaseak editatu'}
+            </a>
         </header>
+        <AdminSectionNav section="classes" scope={classScope} class="mb-5" />
         {editing && (
             <p class="mb-5 text-xs text-slate-500">
                 {allDegrees.length} gradu · {groups.size} klase · {studentCount}{' '}

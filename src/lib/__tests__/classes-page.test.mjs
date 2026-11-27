@@ -200,6 +200,9 @@ it('keeps class and dashboard actions available after a real login', async () =>
             expect(html).toContain('Ane Proba');
             expect(html).toContain('action="/api/admin/trial-survey"');
             expect(html).toContain(`data-lang="${lang}"`);
+            expect(html).toContain(
+                lang === 'eu' ? 'Inkestetara itzuli' : 'Back to surveys',
+            );
             const answers = new URLSearchParams({
                 projectId: '9000001',
                 studentId: '9000001',
@@ -333,6 +336,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(browse).toContain('Sormena');
         expect(browse).toContain('id="scope-degree"');
         expect(browse).toContain('id="scope-class"');
+        expect(browse).toMatch(/href="\/admin\/graph\?degree=1&amp;class=1"/);
         expect(browse).not.toContain('Miren');
         expect(browse).not.toContain('Leire');
         const edit = await (
@@ -706,6 +710,22 @@ it('keeps class and dashboard actions available after a real login', async () =>
         const dashboard = await (
             await fetch(`${base}/admin/dashboard`, { headers: { cookie } })
         ).text();
+        const menu = dashboard.match(
+            /<nav[^>]*aria-label="Menu nagusia"[^>]*>([\s\S]*?)<\/nav>/,
+        )?.[1] ?? '';
+        expect(
+            [...menu.matchAll(/href="([^"]+)"/g)].map((link) => link[1]),
+        ).toEqual([
+            '/admin/dashboard',
+            '/admin/classes',
+            '/admin/surveys',
+            '/admin/profile',
+        ]);
+        const masterSettings = await (
+            await fetch(`${base}/admin/profile`, { headers: { cookie } })
+        ).text();
+        expect(masterSettings).toContain('href="/admin/identity-review"');
+        expect(masterSettings).toContain('href="/admin/users"');
         expect(dashboard).toContain('Film lab');
         expect(dashboard).toContain('aria-valuenow="50"');
         expect(dashboard).toContain('1 / 2 ikaslek erantzun dute');
@@ -807,6 +827,16 @@ it('keeps class and dashboard actions available after a real login', async () =>
         const teacherGraphHtml = await teacherGraph.text();
         expect(teacherGraphHtml).toContain('Ane');
         expect(teacherGraphHtml).not.toContain('Leire');
+        expect(teacherGraphHtml).toMatch(
+            /href="\/admin\/classes\?degree=1&amp;class=1"/,
+        );
+        const teacherSettings = await fetch(`${base}/admin/profile`, {
+            headers: scopedHeaders,
+        });
+        expect(teacherSettings.status).toBe(200);
+        const settingsHtml = await teacherSettings.text();
+        expect(settingsHtml).not.toContain('href="/admin/identity-review"');
+        expect(settingsHtml).not.toContain('href="/admin/users"');
         expect(
             (
                 await fetch(`${base}/admin/surveys?degree=1&class=1`, {
@@ -1267,8 +1297,25 @@ it('keeps class and dashboard actions available after a real login', async () =>
                 )
             ).rows[0].id,
         );
+        const projectScope = `degree=1&class=1&group=${reusableId}`;
+        const selectedGroup = await (
+            await fetch(`${base}/admin/groups?${projectScope}`, {
+                headers: { cookie },
+            })
+        ).text();
+        const dashboardLink = selectedGroup
+            .match(/href="(\/admin\/dashboard\?[^"]+)"/)?.[1]
+            ?.replaceAll('&amp;', '&');
+        expect(dashboardLink).toBe(`/admin/dashboard?${projectScope}`);
+        const scopedDashboard = await (
+            await fetch(`${base}${dashboardLink}`, { headers: { cookie } })
+        ).text();
+        const createLink = scopedDashboard
+            .match(/href="(\/admin\/create-project\?[^"]+)"/)?.[1]
+            ?.replaceAll('&amp;', '&');
+        expect(createLink).toBe(`/admin/create-project?${projectScope}`);
         const selectedGroupPage = await fetch(
-            `${base}/admin/create-project?degree=1&class=1&group=${reusableId}`,
+            `${base}${createLink}`,
             { headers: { cookie } },
         );
         expect(selectedGroupPage.status).toBe(200);

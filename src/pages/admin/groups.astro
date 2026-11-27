@@ -223,9 +223,9 @@ const date = (value: string) => new Date(value).toLocaleString('eu-ES');
                     {selected && (
                         <a
                             class="teacher-button"
-                            href={`/admin/create-project?${classQuery}&group=${selected.id}`}
+                            href={`/admin/dashboard?${classQuery}&group=${selected.id}`}
                         >
-                            Talde honekin jarduera / inkesta sortu
+                            Taldearekin arbel nagusira joan
                         </a>
                     )}
                 </form>
@@ -481,16 +481,16 @@ const date = (value: string) => new Date(value).toLocaleString('eu-ES');
                     </summary>
                     <div class="space-y-4 border-t border-slate-100 p-4">
                         <p class="text-xs text-slate-500">
-                            Ausazko taldeak prestatzeko, sortu klaseko jarduera
-                            bat, aukeratu «Ausaz» eta berretsi taldeak. Ondoren,
-                            gorde hemen. Zirriborroek ez dute talde
-                            berrerabilgarririk sortzen.
+                            Ausazko taldeak prestatzeko, sortu klaseko proiektu
+                            bat arbel nagusian, aukeratu «Ausaz» eta berretsi
+                            taldeak. Ondoren, gorde hemen. Zirriborroek ez dute
+                            talde berrerabilgarririk sortzen.
                         </p>
                         <a
                             class="teacher-button"
-                            href={`/admin/create-project?${classQuery}`}
+                            href={`/admin/dashboard?${classQuery}`}
                         >
-                            Klaseko jarduera sortu
+                            Klasearekin arbel nagusira joan
                         </a>
                         {assignments.length ? (
                             <form method="POST" class="space-y-3">

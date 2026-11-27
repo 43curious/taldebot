@@ -59,6 +59,12 @@ const [assignments, activeSurveys, savedTeams] = await Promise.all([
         ),
 ]);
 const showArchived = Astro.url.searchParams.get('archived') === '1';
+const projectScope = new URLSearchParams();
+for (const key of ['degree', 'class', 'group']) {
+    const value = Astro.url.searchParams.get(key);
+    if (value) projectScope.set(key, value);
+}
+const createProjectHref = `/admin/create-project${projectScope.size ? `?${projectScope}` : ''}`;
 const projectStats = allStats
     .filter((project) =>
         showArchived ? isArchivedProject(project) : !isArchivedProject(project),
@@ -112,7 +118,7 @@ const feedback = new Map([
                 </p>
             </div>
             <a
-                href="/admin/create-project"
+                href={createProjectHref}
                 class="rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
             >
                 + Proiektu berria

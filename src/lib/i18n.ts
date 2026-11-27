@@ -20,7 +20,7 @@ export const translations = {
             trialDoneNote:
                 'Erantzunak baliozkoak dira. Ez da ezer gorde ikasleen erregistroetan.',
             restart: 'Berriro probatu',
-            admin: 'Administraziora itzuli',
+            backToSurveys: 'Inkestetara itzuli',
         },
         selection: {
             max: 'Gehienez',
@@ -227,7 +227,7 @@ Agintzea baino, entzutea nahiago duen pertsona bazara, edo gogoak jaisten direne
             trialDoneNote:
                 'Your answers are valid. Nothing was saved to student records.',
             restart: 'Try again',
-            admin: 'Back to administration',
+            backToSurveys: 'Back to surveys',
         },
         selection: {
             max: 'Maximum',

@@ -1,67 +1,87 @@
 ---
 export const prerender = false;
-import AdminLayout from "../../layouts/AdminLayout.astro";
-import { db } from "../../lib/db";
-import { users } from "../../../db/schema";
-import { hashPassword } from "../../lib/auth";
-import { eq } from "drizzle-orm";
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminSectionNav from '../../components/AdminSectionNav.astro';
+import { db } from '../../lib/db';
+import { users } from '../../../db/schema';
+import { hashPassword } from '../../lib/auth';
+import { eq } from 'drizzle-orm';
 
 const adminId = await Astro.session?.get<number>('adminId');
-const currentUser = adminId ? await db.query.users.findFirst({ where: eq(users.id, adminId) }) : null;
+const currentUser = adminId
+    ? await db.query.users.findFirst({ where: eq(users.id, adminId) })
+    : null;
 
-let error = "";
-let success = "";
+let error = '';
+let success = '';
+let username = currentUser?.username;
 
-if (Astro.request.method === "POST") {
+if (Astro.request.method === 'POST') {
     try {
         const formData = await Astro.request.formData();
-        const username = formData.get("username")?.toString();
-        const password = formData.get("password")?.toString();
+        username = formData.get('username')?.toString();
+        const password = formData.get('password')?.toString();
 
         if (currentUser) {
             const updates: Partial<typeof users.$inferInsert> = {};
             if (username) updates.username = username;
             if (password) updates.hashedPassword = await hashPassword(password);
 
-            await db.update(users)
+            await db
+                .update(users)
                 .set(updates)
                 .where(eq(users.id, currentUser.id));
-            
-            success = "Profila ongi eguneratu da";
+
+            success = 'Kontuaren ezarpenak eguneratu dira.';
         }
     } catch (e) {
-        error = "Eguneratzeak huts egin du. Saiatu berriro.";
-        console.error("Profile update error:", e);
+        error = 'Eguneratzeak huts egin du. Saiatu berriro.';
+        console.error('Profile update error:', e);
     }
 }
 ---
 
-<AdminLayout title="Nire Profila">
-    <main class="py-10 flex justify-center">
-        <div class="bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200/60 p-10 max-w-2xl w-full">
-            <h1 class="text-3xl font-black text-slate-900 mb-2">Administratzailearen Profila</h1>
-            <p class="text-slate-500 font-medium mb-10 text-sm">Kudeatu zure sarbide-kredentzialak eta hobespenak.</p>
-            
-            <form method="POST" class="space-y-8">
-                <div>
-                    <label for="username" class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Erabiltzaile Izena</label>
-                    <input type="text" name="username" id="username" value={currentUser?.username} required class="block w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500 focus:bg-white transition-all outline-none text-base font-medium" />
-                </div>
-
-                <div>
-                    <label for="password" class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Pasahitz Berria (hutsik utzi oraingoa mantentzeko)</label>
-                    <input type="password" name="password" id="password" class="block w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500 focus:bg-white transition-all outline-none text-base font-medium" />
-                </div>
-
-                {error && <p class="text-red-600 text-xs font-bold bg-red-50 p-4 rounded-xl border border-red-100">{error}</p>}
-                {success && <p class="text-teal-600 text-xs font-bold bg-teal-50 p-4 rounded-xl border border-teal-100">{success}</p>}
-
-                <div class="pt-6">
-                    <button type="submit" class="w-full py-4 px-6 bg-teal-600 text-white rounded-2xl font-bold hover:bg-teal-700 transition-all shadow-lg shadow-teal-600/30 active:scale-[0.98]">
-                        Profila Eguneratu
-                    </button>
-                </div>
-            </form>
-        </div>
-    </main>
+<AdminLayout title="Ezarpenak">
+    <section class="teacher-page" aria-labelledby="settings-heading">
+        <h1 id="settings-heading">Ezarpenak</h1>
+        <AdminSectionNav section="settings" class="mt-5 mb-6" />
+        <form method="POST" class="teacher-panel max-w-xl space-y-4 p-4 sm:p-5">
+            <div class="teacher-label">
+                <label for="username">Erabiltzaile-izena</label>
+                <input
+                    id="username"
+                    name="username"
+                    value={username}
+                    autocomplete="username"
+                    required
+                />
+            </div>
+            <div class="teacher-label">
+                <label for="password">Pasahitz berria</label>
+                <input
+                    id="password"
+                    type="password"
+                    name="password"
+                    autocomplete="new-password"
+                    aria-describedby="password-help"
+                />
+                <span id="password-help" class="text-slate-500">
+                    Utzi hutsik oraingo pasahitza mantentzeko.
+                </span>
+            </div>
+            {error && (
+                <p role="alert" class="text-sm text-red-700">
+                    {error}
+                </p>
+            )}
+            {success && (
+                <p role="status" class="text-sm text-teal-700">
+                    {success}
+                </p>
+            )}
+            <button type="submit" class="teacher-button teacher-button-primary">
+                Gorde aldaketak
+            </button>
+        </form>
+    </section>
 </AdminLayout>

@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import { db } from '../../lib/db';
 import {
@@ -158,6 +159,7 @@ const ready = projects.filter((project) => {
                 koebaluazioa.
             </p>
         </header>
+        <AdminSectionNav section="surveys" class="mb-6" />
         <ClassSelector degrees={allDegrees} scope={scope} />
         <div class="teacher-panel mb-6 p-4 sm:p-5">
             <h2 class="text-base">Proiektu baten balorazioa hasi</h2>

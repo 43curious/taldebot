@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import ClassGraph from '../../components/ClassGraph';
 import { db } from '../../lib/db';
@@ -285,6 +286,7 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
             Harremanen mapa
         </h1>
         <header class="graph-page-header">
+            <AdminSectionNav section="classes" scope={scope} class="graph-page-nav" />
             <ClassSelector degrees={allDegrees} scope={scope} compact />
             <details class="graph-project-menu teacher-menu">
                 <summary aria-label="Maparen testuingurua">
@@ -402,15 +404,16 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
         position: relative;
         z-index: 25;
         flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        padding: 16px 24px;
+        display: grid;
+        grid-template-columns: minmax(0, 680px) 1fr auto;
+        align-items: end;
+        gap: 8px 16px;
+        padding: 12px 24px;
         border-bottom: 1px solid #e2e8f0;
         background: #fff;
     }
-    .graph-page-header :global(.graph-scope) {
-        width: min(100%, 680px);
+    .graph-page-header :global(.graph-page-nav) {
+        grid-column: 1 / -1;
     }
     .graph-page-canvas {
         flex: 1;
@@ -422,8 +425,7 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
         height: 100%;
     }
     .graph-project-menu {
-        margin-left: auto;
-        flex-shrink: 0;
+        grid-column: -2;
     }
     .graph-page-empty {
         display: grid;
@@ -433,18 +435,18 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
         padding: 24px;
     }
     @media (max-width: 1023px) {
-        .graph-page-header {
-            padding-left: 72px;
-            padding-right: 16px;
+        .graph-page-header :global(.graph-page-nav) {
+            padding-left: 3rem;
         }
     }
     @media (max-width: 639px) {
         .graph-page-header {
+            grid-template-columns: minmax(0, 1fr) auto;
             gap: 8px;
-            align-items: flex-start;
-            padding: 12px 12px 12px 64px;
+            padding: 12px;
         }
         .graph-page-header :global(.graph-scope) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 8px;
         }
         .graph-page-header :global(select) {
@@ -452,19 +454,9 @@ const sourceLabel = `${sourceSurvey ? `${sourceSurvey.survey.name} · v${sourceS
             padding-right: 24px;
             font-size: 12px;
         }
-        .graph-project-menu {
-            position: absolute;
-            top: 62px;
-            left: 12px;
-            margin: 0;
-        }
         .graph-project-menu :global(summary) {
-            font-size: 10px;
-            padding: 4px;
-        }
-        .graph-project-menu :global(.teacher-menu-content) {
-            left: 0;
-            right: auto;
+            font-size: 12px;
+            padding-inline: 8px;
         }
     }
 </style>

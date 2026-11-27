@@ -1,33 +1,61 @@
 ---
-interface Props {
-    section: 'surveys' | 'users';
+type Props = (
+    | { section: 'surveys' | 'settings' }
+    | {
+          section: 'classes';
+          scope: { degree: string; selectedClass?: { id: number } };
+      }
+) & { class?: string };
+
+const props = Astro.props;
+const labels = {
+    classes: 'Klaseen ikuspegiak',
+    surveys: 'Inkesten aukerak',
+    settings: 'Ezarpenen aukerak',
+};
+const links = {
+    classes: [
+        { href: '/admin/classes', label: 'Zerrenda' },
+        { href: '/admin/graph', label: 'Harremanen mapa' },
+    ],
+    surveys: [
+        { href: '/admin/surveys', label: 'Inkestak' },
+        { href: '/admin/questionnaires', label: 'Galdera-sortak' },
+        { href: '/admin/reflections', label: 'Balorazioak' },
+        { href: '/admin/survey-trial', label: 'Inkestak frogatu' },
+    ],
+    settings: [
+        { href: '/admin/profile', label: 'Kontuaren ezarpenak' },
+        ...(Astro.locals.teacher?.role === 'master'
+            ? [
+                  {
+                      href: '/admin/identity-review',
+                      label: 'Identitateak berrikusi',
+                  },
+                  {
+                      href: '/admin/users',
+                      label: 'Erabiltzaileen kudeaketa',
+                  },
+              ]
+            : []),
+    ],
+};
+const query = new URLSearchParams();
+if (props.section === 'classes') {
+    if (props.scope.degree) query.set('degree', props.scope.degree);
+    if (props.scope.selectedClass)
+        query.set('class', String(props.scope.selectedClass.id));
 }
-const { section } = Astro.props;
-const links =
-    section === 'surveys'
-        ? [
-              { href: '/admin/surveys', label: 'Inkestak' },
-              { href: '/admin/questionnaires', label: 'Galdera-sortak' },
-              { href: '/admin/survey-trial', label: 'Inkesta probatu' },
-          ]
-        : [
-              { href: '/admin/users', label: 'Kontuak eta ardurak' },
-              {
-                  href: '/admin/identity-review',
-                  label: 'Identitateak berrikusi',
-              },
-          ];
+const suffix = query.size ? `?${query}` : '';
 ---
 
 <nav
-    class="teacher-tabs mb-6"
-    aria-label={
-        section === 'surveys' ? 'Inkesten aukerak' : 'Erabiltzaileen aukerak'
-    }
+    class:list={['teacher-tabs', props.class]}
+    aria-label={labels[props.section]}
 >
-    {links.map((link) => (
+    {links[props.section].map((link) => (
         <a
-            href={link.href}
+            href={`${link.href}${suffix}`}
             aria-current={Astro.url.pathname === link.href ? 'page' : undefined}
         >
             {link.label}

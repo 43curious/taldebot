@@ -1,28 +1,36 @@
 ---
-const { currentPath } = Astro.props;
+const currentPath = Astro.url.pathname;
+const currentPage = currentPath.split('/')[2];
 const adminUser = (await Astro.session?.get<string>('adminUser')) || 'Admin';
 
 const links = [
-    { href: '/admin/dashboard', label: 'Proiektuak', icon: 'dashboard' },
-    { href: '/admin/classes', label: 'Klaseak', icon: 'classes' },
-    { href: '/admin/surveys', label: 'Inkestak', icon: 'preview' },
-    { href: '/admin/graph', label: 'Harremanen mapa', icon: 'graph' },
-    { href: '/admin/reflections', label: 'Balorazioak', icon: 'evaluation' },
-    ...(Astro.locals.teacher?.role === 'master'
-        ? [{ href: '/admin/users', label: 'Erabiltzaileak', icon: 'users' }]
-        : []),
-];
-const isActive = (href: string) =>
-    currentPath === href ||
-    (href === '/admin/surveys' &&
-        (currentPath.startsWith('/admin/surveys/') ||
-            currentPath.startsWith('/admin/questionnaires') ||
-            currentPath === '/admin/survey-trial')) ||
-    (href === '/admin/users' && currentPath === '/admin/identity-review') ||
-    (href === '/admin/reflections' && /\/reflection$/.test(currentPath)) ||
-    (href === '/admin/dashboard' &&
-        (/^\/admin\/(monitor|teams)\/\d+(?:\/questions)?$/.test(currentPath) ||
-            currentPath === '/admin/create-project'));
+    {
+        page: 'dashboard',
+        label: 'Arbel nagusia',
+        related: ['create-project', 'monitor', 'teams'],
+    },
+    {
+        page: 'classes',
+        label: 'Klaseak',
+        related: ['graph', 'groups', 'students'],
+    },
+    {
+        page: 'surveys',
+        label: 'Inkestak',
+        related: ['questionnaires', 'reflections', 'survey-trial', 'survey-entry'],
+    },
+    {
+        page: 'profile',
+        label: 'Ezarpenak',
+        related: ['identity-review', 'users'],
+    },
+].map(({ page, label, related }) => {
+    const href = `/admin/${page}`;
+    const inSection = page === currentPage || related.includes(currentPage);
+    const current: 'page' | 'location' | undefined =
+        currentPath === href ? 'page' : inSection ? 'location' : undefined;
+    return { page, href, label, current };
+});
 ---
 
 <aside
@@ -55,65 +63,47 @@ const isActive = (href: string) =>
 
     <nav data-sidebar-padding="x" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-6 transition-[padding] duration-200" aria-label="Menu nagusia">
         {
-            links.map((link) => (
+            links.map(({ page, href, label, current }) => (
                 <a
-                    href={link.href}
+                    href={href}
                     class:list={[
                         "sidebar-link flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition-all duration-200",
-                        isActive(link.href)
+                        current
                             ? "bg-teal-50 text-teal-700"
                             : "text-slate-500 hover:bg-slate-50 hover:text-slate-900",
                     ]}
-                    aria-current={isActive(link.href) ? "page" : undefined}
-                    title={link.label}
+                    aria-current={current}
+                    title={label}
                 >
-                    {link.icon === "dashboard" && (
-                        <svg class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    {page === "dashboard" && (
+                        <svg aria-hidden="true" class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
                         </svg>
                     )}
-                    {link.icon === "classes" && (
-                        <svg class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    {page === "classes" && (
+                        <svg aria-hidden="true" class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 19.5A2.5 2.5 0 016.5 17H20M6.5 2H20v15H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
                         </svg>
                     )}
-                    {link.icon === "graph" && (
-                        <svg aria-hidden="true" class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7">
-                            <path d="m7 7 10 3M6 8l4 10m7-6-5 6" /><circle cx="5" cy="5" r="3" /><circle cx="19" cy="11" r="3" /><circle cx="11" cy="20" r="2" />
-                        </svg>
-                    )}
-                    {link.icon === "evaluation" && (
-                        <svg aria-hidden="true" class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 16v-4m5 4V8m5 8V4" />
-                        </svg>
-                    )}
-                    {link.icon === "preview" && (
+                    {page === "surveys" && (
                         <svg aria-hidden="true" class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H6a2 2 0 00-2 2v13a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-3M9 3h6v4H9V3zm-1 9h8m-8 4h5" />
                         </svg>
                     )}
-                    {link.icon === "users" && (
-                        <svg class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    {page === "profile" && (
+                        <svg aria-hidden="true" class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7">
+                            <path stroke-linecap="round" d="M4 7h4m4 0h8M4 12h10m4 0h2M4 17h4m4 0h8" />
+                            <circle cx="10" cy="7" r="2" /><circle cx="16" cy="12" r="2" /><circle cx="10" cy="17" r="2" />
                         </svg>
                     )}
-                    <span data-sidebar-label>{link.label}</span>
+                    <span data-sidebar-label>{label}</span>
                 </a>
             ))
         }
     </nav>
 
     <div data-sidebar-padding="all" class="border-t border-slate-100 p-3 transition-[padding] duration-200">
-        <a
-            href="/admin/profile"
-            class:list={[
-                "sidebar-link flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition-all duration-200",
-                currentPath === "/admin/profile"
-                    ? "bg-teal-50 text-teal-700"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-900",
-            ]}
-            title="Nire Profila"
-        >
+        <div class="sidebar-link flex items-center gap-3 px-3 py-3 text-sm font-semibold" title={adminUser}>
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
                 <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -123,7 +113,7 @@ const isActive = (href: string) =>
                 <span class="block text-[10px] uppercase tracking-widest text-slate-400">Admin</span>
                 <span class="block truncate text-slate-800">{adminUser}</span>
             </span>
-        </a>
+        </div>
         <form action="/api/admin/logout" method="POST" class="mt-1">
             <button
                 type="submit"
