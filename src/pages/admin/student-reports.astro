@@ -76,18 +76,21 @@ const selectionUrl = (studentId: number) =>
     })}#student-report`;
 ---
 
-<AdminLayout title="Ikasleen txostenak">
-    <section class="teacher-page" aria-labelledby="classes-heading">
+<AdminLayout title="Ikasleen txostenak" fullScreen>
+    <section
+        class="teacher-page flex min-h-0 flex-1 flex-col"
+        aria-labelledby="classes-heading"
+    >
         <ClassWorkspaceHeader degrees={degreeOptions} scope={scope} />
         {roster.length ? (
-            <div class="grid items-start gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]">
+            <div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto lg:grid-cols-[clamp(12rem,24%,22rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-start lg:overflow-hidden">
                 <nav
                     id="report-roster"
                     aria-label="Ikasleak"
                     tabindex="-1"
-                    class="teacher-panel min-w-0 scroll-mt-20 focus-visible:outline-teal-600 lg:sticky lg:top-4 lg:scroll-mt-4"
+                    class="teacher-panel max-h-[min(34dvh,18rem)] min-h-0 min-w-0 overflow-y-auto focus-visible:outline-teal-600 lg:max-h-full"
                 >
-                    <ul class="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl lg:max-h-[calc(100dvh-2rem)]">
+                    <ul class="divide-y divide-slate-100">
                         {roster.map((student) => (
                             <li>
                                 <a
@@ -116,7 +119,7 @@ const selectionUrl = (studentId: number) =>
                     <section
                         id="student-report"
                         tabindex="-1"
-                        class="teacher-panel min-w-0 scroll-mt-20 p-4 focus-visible:outline-teal-600 sm:p-5 lg:scroll-mt-4"
+                        class="teacher-panel min-h-0 min-w-0 p-4 focus-visible:outline-teal-600 sm:p-5 lg:max-h-full lg:overflow-y-auto"
                         aria-labelledby="student-report-title"
                     >
                         <a
@@ -153,3 +156,15 @@ const selectionUrl = (studentId: number) =>
         )}
     </section>
 </AdminLayout>
+
+<script>
+    const roster = document.getElementById('report-roster');
+    const active = roster?.querySelector('[aria-current="true"]');
+    if (roster && active) {
+        const viewport = roster.getBoundingClientRect();
+        const row = active.getBoundingClientRect();
+        if (row.top < viewport.top) roster.scrollTop += row.top - viewport.top;
+        if (row.bottom > viewport.bottom)
+            roster.scrollTop += row.bottom - viewport.bottom;
+    }
+</script>

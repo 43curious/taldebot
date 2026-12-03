@@ -46,7 +46,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
             "INSERT INTO students (project_id, name, has_completed, is_excluded) VALUES (1, 'Absent Student', 1, 1)",
         );
         await db.execute(
-            `INSERT INTO responses (student_id, project_id, skills_narrative, skills_technical, skills_management, skills_soft, prefer_with, prefer_avoid, comfort) VALUES (1, 1, '{"creativity":7}', '{}', '{}', '{}', '[]', '[]', '[2]')`,
+            `INSERT INTO responses (student_id, project_id, skills_narrative, skills_technical, skills_management, skills_soft, prefer_with, prefer_avoid, comfort) VALUES (1, 1, '{"creativity":7,"writing":4}', '{}', '{}', '{}', '[]', '[]', '[2]')`,
         );
         await db.execute(
             "INSERT INTO projects (id, name, project_type, status) VALUES (2, 'New project', 'balanced', 'setup')",
@@ -624,6 +624,21 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(report.match(/<figure\b/g)).toHaveLength(1);
         expect(report).not.toContain('Konfort-zona');
         expect(report).not.toContain('Saihestuak');
+        reportUrl.searchParams.set('skill', 'writing');
+        const writingReport = await (
+            await fetch(reportUrl, { headers: { cookie } })
+        ).text();
+        expect(writingReport).toMatch(/<figcaption[^>]*>\s*Idazketa/);
+        expect(writingReport).toMatch(/height:\s*40%/);
+        reportUrl.searchParams.set('view', 'project');
+        reportUrl.searchParams.set('project', '1');
+        const projectReport = await (
+            await fetch(reportUrl, { headers: { cookie } })
+        ).text();
+        expect(projectReport).toMatch(/<figcaption[^>]*>\s*Film lab/);
+        expect(projectReport).toMatch(/<select[^>]*name="project"/);
+        expect(projectReport).toMatch(/height:\s*70%/);
+        expect(projectReport).toMatch(/height:\s*40%/);
         reportUrl.searchParams.set('degree', '2');
         reportUrl.searchParams.set('class', '2');
         const otherReports = await (
