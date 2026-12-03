@@ -88,7 +88,7 @@ const selectionUrl = (studentId: number) =>
                     id="report-roster"
                     aria-label="Ikasleak"
                     tabindex="-1"
-                    class="teacher-panel max-h-[min(34dvh,18rem)] min-h-0 min-w-0 overflow-y-auto focus-visible:outline-teal-600 lg:max-h-full"
+                    class="teacher-panel max-h-[min(34dvh,18rem)] min-h-0 min-w-0 overflow-y-auto focus:outline-none lg:max-h-full"
                 >
                     <ul class="divide-y divide-slate-100">
                         {roster.map((student) => (
@@ -119,7 +119,7 @@ const selectionUrl = (studentId: number) =>
                     <section
                         id="student-report"
                         tabindex="-1"
-                        class="teacher-panel min-h-0 min-w-0 p-4 focus-visible:outline-teal-600 sm:p-5 lg:max-h-full lg:overflow-y-auto"
+                        class="teacher-panel min-h-0 min-w-0 p-4 focus:outline-none sm:p-5 lg:max-h-full lg:overflow-y-auto"
                         aria-labelledby="student-report-title"
                     >
                         <a
