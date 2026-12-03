@@ -83,12 +83,37 @@ const selectionUrl = (studentId: number) =>
     >
         <ClassWorkspaceHeader degrees={degreeOptions} scope={scope} />
         {roster.length ? (
-            <div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto lg:grid-cols-[clamp(12rem,24%,22rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-start lg:overflow-hidden">
+            <div class="grid min-h-0 flex-1 auto-rows-max content-start gap-4 overflow-y-auto lg:grid-cols-[clamp(12rem,24%,22rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-start lg:overflow-hidden">
+                {selected && (
+                    <section
+                        id="student-report"
+                        tabindex="-1"
+                        class="teacher-panel min-h-0 min-w-0 p-4 focus:outline-none sm:p-5 lg:col-start-2 lg:row-start-1 lg:max-h-full lg:overflow-y-auto"
+                        aria-labelledby="student-report-title"
+                    >
+                        <a
+                            href="#report-roster"
+                            class="mb-2 inline-flex min-h-11 items-center text-sm text-teal-700 lg:hidden"
+                        >
+                            Ikasleen zerrenda ↓
+                        </a>
+                        <h2
+                            id="student-report-title"
+                            class="text-xs text-slate-600"
+                        >
+                            Ikaslearen txostena
+                        </h2>
+                        <p class="mt-1 break-words text-xl font-semibold text-slate-900">
+                            {selected.name}
+                        </p>
+                        <StudentAssessmentCharts history={history} />
+                    </section>
+                )}
                 <nav
                     id="report-roster"
                     aria-label="Ikasleak"
                     tabindex="-1"
-                    class="teacher-panel max-h-[min(34dvh,18rem)] min-h-0 min-w-0 overflow-y-auto focus:outline-none lg:max-h-full"
+                    class="teacher-panel max-h-[min(34dvh,18rem)] min-h-0 min-w-0 overflow-y-auto focus:outline-none lg:col-start-1 lg:row-start-1 lg:max-h-full"
                 >
                     <ul class="divide-y divide-slate-100">
                         {roster.map((student) => (
@@ -115,32 +140,8 @@ const selectionUrl = (studentId: number) =>
                         ))}
                     </ul>
                 </nav>
-                {selected ? (
-                    <section
-                        id="student-report"
-                        tabindex="-1"
-                        class="teacher-panel min-h-0 min-w-0 p-4 focus:outline-none sm:p-5 lg:max-h-full lg:overflow-y-auto"
-                        aria-labelledby="student-report-title"
-                    >
-                        <a
-                            href="#report-roster"
-                            class="mb-2 inline-flex min-h-11 items-center text-sm text-teal-700 lg:hidden"
-                        >
-                            ← Ikasleen zerrenda
-                        </a>
-                        <h2
-                            id="student-report-title"
-                            class="text-xs text-slate-600"
-                        >
-                            Ikaslearen txostena
-                        </h2>
-                        <p class="mt-1 break-words text-xl font-semibold text-slate-900">
-                            {selected.name}
-                        </p>
-                        <StudentAssessmentCharts history={history} />
-                    </section>
-                ) : (
-                    <p class="teacher-panel p-5 text-sm text-slate-500">
+                {!selected && (
+                    <p class="teacher-panel p-5 text-sm text-slate-500 lg:col-start-2 lg:row-start-1">
                         Aukeratu ikasle bat bere autoebaluazioa ikusteko.
                     </p>
                 )}
