@@ -1,6 +1,11 @@
 import { t, type Language } from './i18n';
 
 export const skillScale = { min: 1, max: 10, defaultValue: 5 } as const;
+
+export function isSkillAssessmentVersion(version: string) {
+    return version === 'skills-v1' || /^questionnaire-\d+\/v\d+$/.test(version);
+}
+
 export const skillGroups = [
     {
         key: 'skillsNarrative',

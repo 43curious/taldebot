@@ -1,7 +1,6 @@
 ---
 export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import ClassGraph from '../../../components/ClassGraph';
 import { teacherSurveyHref } from '../../../lib/teacherSurveyTarget';
 import { entryLabel } from '../../../lib/entryProvenance';
 import { db } from '../../../lib/db';
@@ -12,12 +11,7 @@ import {
     confirmedAssignments,
 } from '../../../../db/schema';
 import { eq } from 'drizzle-orm';
-import { projectAssessments } from '../../../lib/studentReport';
-import {
-    classRelationships,
-    studentStatus,
-    trackingSummary,
-} from '../../../lib/tracking';
+import { studentStatus, trackingSummary } from '../../../lib/tracking';
 
 const pid = Number(Astro.params.projectId);
 if (!Number.isInteger(pid) || pid < 1)
@@ -40,7 +34,6 @@ const requestedStatus = Astro.url.searchParams.get('status') || 'all';
 const status = ['pending', 'completed', 'excluded'].includes(requestedStatus)
     ? requestedStatus
     : 'all';
-const mapView = Astro.url.searchParams.get('view') === 'map';
 const filtered = allStudents.filter(
     (student) =>
         (status === 'all' || studentStatus(student) === status) &&
@@ -64,32 +57,17 @@ const pendingEmails = [
 const missingEmails = allStudents.filter(
     (student) => studentStatus(student) === 'pending' && !student.email,
 ).length;
-const preferences = mapView
-    ? await db.query.responses.findMany({ where: eq(responses.projectId, pid) })
-    : [];
-const responseEntries = mapView
-    ? preferences
-    : await db
-          .select({
-              studentId: responses.studentId,
-              entryProvenance: responses.entryProvenance,
-              completedAt: responses.completedAt,
-          })
-          .from(responses)
-          .where(eq(responses.projectId, pid));
+const responseEntries = await db
+    .select({
+        studentId: responses.studentId,
+        entryProvenance: responses.entryProvenance,
+        completedAt: responses.completedAt,
+    })
+    .from(responses)
+    .where(eq(responses.projectId, pid));
 const entryByParticipant = new Map(
     responseEntries.map((row) => [row.studentId, row]),
 );
-const assessments = projectAssessments(preferences, pid);
-const graphStudents = allStudents
-    .filter((student) => !student.isExcluded)
-    .map((student) => ({
-        ...student,
-        assessment: student.hasCompleted
-            ? assessments.get(student.id)
-            : undefined,
-    }));
-const relationships = classRelationships(allStudents, preferences);
 const labels = {
     pending: 'Erantzun gabe',
     completed: 'Osatuta',
@@ -211,17 +189,7 @@ const filterUrl = (nextStatus: string) =>
         </div>
 
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-            <nav class="teacher-tabs" aria-label="Jarraipenaren ikuspegia">
-                <a
-                    href={`?${new URLSearchParams({ status, q: search })}`}
-                    aria-current={!mapView ? 'page' : undefined}
-                >
-                    Ikasleak
-                </a>
-                <a href="?view=map" aria-current={mapView ? 'page' : undefined}>
-                    Harremanen mapa
-                </a>
-            </nav>
+            <h2>Ikasleak</h2>
             <button
                 type="button"
                 class="teacher-button"
@@ -238,246 +206,209 @@ const filterUrl = (nextStatus: string) =>
             aria-atomic="true"
         ></p>
 
-        {mapView ? (
-            <>
-                <p class="mb-4 text-sm leading-relaxed text-slate-500">
-                    Ikasle bat aukeratu bere lan-hobespenak ikusteko.
-                    Irakaslearentzako informazio pribatua.
-                </p>
-                <ClassGraph
-                    client:load
-                    students={graphStudents}
-                    relationships={relationships}
+        <form
+            method="GET"
+            role="search"
+            aria-label="Ikasleak bilatu"
+            class="mb-4 flex flex-wrap items-end gap-3"
+        >
+            <input type="hidden" name="status" value={status} />
+            <label class="teacher-label min-w-0 flex-1">
+                Bilatu ikaslea
+                <input
+                    type="search"
+                    name="q"
+                    value={search}
+                    placeholder="Izena edo emaila"
                 />
-            </>
-        ) : (
-            <>
-                <form
-                    method="GET"
-                    role="search"
-                    aria-label="Ikasleak bilatu"
-                    class="mb-4 flex flex-wrap items-end gap-3"
+            </label>
+            <button class="teacher-button">Bilatu</button>
+            {search && (
+                <a
+                    href={filterUrl(status).replace(/&q=[^&]*/, '')}
+                    class="teacher-button"
                 >
-                    <input type="hidden" name="status" value={status} />
-                    <label class="teacher-label min-w-0 flex-1">
-                        Bilatu ikaslea
-                        <input
-                            type="search"
-                            name="q"
-                            value={search}
-                            placeholder="Izena edo emaila"
-                        />
-                    </label>
-                    <button class="teacher-button">Bilatu</button>
-                    {search && (
-                        <a
-                            href={filterUrl(status).replace(/&q=[^&]*/, '')}
-                            class="teacher-button"
-                        >
-                            Garbitu
-                        </a>
-                    )}
-                </form>
-                <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <nav class="teacher-tabs" aria-label="Ikasleen egoera">
-                        {[
-                            {
-                                id: 'all',
-                                label: 'Guztiak',
-                                count: allStudents.length,
-                            },
-                            {
-                                id: 'pending',
-                                label: 'Erantzun gabe',
-                                count: summary.pending,
-                            },
-                            {
-                                id: 'completed',
-                                label: 'Osatuta',
-                                count: summary.completed,
-                            },
-                            {
-                                id: 'excluded',
-                                label: 'Absent',
-                                count: summary.excluded,
-                            },
-                        ].map((tab) => (
-                            <a
-                                href={filterUrl(tab.id)}
-                                aria-current={
-                                    status === tab.id ? 'page' : undefined
-                                }
-                            >
-                                {tab.label}{' '}
-                                <span class="text-xs">{tab.count}</span>
-                            </a>
-                        ))}
-                    </nav>
-                    {pendingEmails && (
-                        <button
-                            type="button"
-                            data-copy={pendingEmails}
-                            data-success="Erantzun gabeko ikasleen emailak kopiatuta."
-                            class="min-h-11 text-sm font-medium text-teal-700 hover:underline"
-                        >
-                            Erantzun gabekoen emailak kopiatu
-                        </button>
-                    )}
-                </div>
-                {missingEmails > 0 && (
-                    <p class="mb-4 text-xs text-slate-500">
-                        {missingEmails} erantzun gabeko ikaslek ez dute emailik.
-                        Inkesta betetzean gehitu ikaslearen emaila.
-                    </p>
-                )}
-                <div class="teacher-panel">
-                    <ul class="divide-y divide-slate-100">
-                        {filtered.map((student) => {
-                            const state = studentStatus(student);
-                            const entry = entryByParticipant.get(student.id);
-                            return (
-                                <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
-                                    <div class="min-w-0 flex-1 basis-36">
-                                        <p class="break-words text-sm font-medium text-slate-900">
-                                            <a
-                                                href={`/admin/students/${student.studentRecordId}`}
-                                            >
-                                                {student.name}
-                                            </a>
-                                        </p>
-                                        {entry && (
-                                            <p class="mt-1 text-xs text-slate-500">
-                                                {entryLabel(
-                                                    entry.entryProvenance,
-                                                )}{' '}
-                                                ·{' '}
-                                                {entry.completedAt?.slice(
-                                                    0,
-                                                    10,
-                                                )}
-                                            </p>
-                                        )}
-                                        <p class="mt-0.5 break-all text-xs text-slate-500">
-                                            {student.email || 'Emailik gabe'}
-                                        </p>
-                                    </div>
-                                    <span
-                                        class:list={[
-                                            'text-xs',
-                                            state === 'completed'
-                                                ? 'text-teal-700'
-                                                : state === 'pending'
-                                                  ? 'text-amber-700'
-                                                  : 'text-slate-500',
-                                        ]}
+                    Garbitu
+                </a>
+            )}
+        </form>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <nav class="teacher-tabs" aria-label="Ikasleen egoera">
+                {[
+                    {
+                        id: 'all',
+                        label: 'Guztiak',
+                        count: allStudents.length,
+                    },
+                    {
+                        id: 'pending',
+                        label: 'Erantzun gabe',
+                        count: summary.pending,
+                    },
+                    {
+                        id: 'completed',
+                        label: 'Osatuta',
+                        count: summary.completed,
+                    },
+                    {
+                        id: 'excluded',
+                        label: 'Absent',
+                        count: summary.excluded,
+                    },
+                ].map((tab) => (
+                    <a
+                        href={filterUrl(tab.id)}
+                        aria-current={status === tab.id ? 'page' : undefined}
+                    >
+                        {tab.label} <span class="text-xs">{tab.count}</span>
+                    </a>
+                ))}
+            </nav>
+            {pendingEmails && (
+                <button
+                    type="button"
+                    data-copy={pendingEmails}
+                    data-success="Erantzun gabeko ikasleen emailak kopiatuta."
+                    class="min-h-11 text-sm font-medium text-teal-700 hover:underline"
+                >
+                    Erantzun gabekoen emailak kopiatu
+                </button>
+            )}
+        </div>
+        {missingEmails > 0 && (
+            <p class="mb-4 text-xs text-slate-500">
+                {missingEmails} erantzun gabeko ikaslek ez dute emailik. Inkesta
+                betetzean gehitu ikaslearen emaila.
+            </p>
+        )}
+        <div class="teacher-panel">
+            <ul class="divide-y divide-slate-100">
+                {filtered.map((student) => {
+                    const state = studentStatus(student);
+                    const entry = entryByParticipant.get(student.id);
+                    return (
+                        <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
+                            <div class="min-w-0 flex-1 basis-36">
+                                <p class="break-words text-sm font-medium text-slate-900">
+                                    <a
+                                        href={`/admin/students/${student.studentRecordId}`}
                                     >
-                                        {labels[state]}
+                                        {student.name}
+                                    </a>
+                                </p>
+                                {entry && (
+                                    <p class="mt-1 text-xs text-slate-500">
+                                        {entryLabel(entry.entryProvenance)} ·{' '}
+                                        {entry.completedAt?.slice(0, 10)}
+                                    </p>
+                                )}
+                                <p class="mt-0.5 break-all text-xs text-slate-500">
+                                    {student.email || 'Emailik gabe'}
+                                </p>
+                            </div>
+                            <span
+                                class:list={[
+                                    'text-xs',
+                                    state === 'completed'
+                                        ? 'text-teal-700'
+                                        : state === 'pending'
+                                          ? 'text-amber-700'
+                                          : 'text-slate-500',
+                                ]}
+                            >
+                                {labels[state]}
+                            </span>
+                            <details class="teacher-menu">
+                                <summary
+                                    aria-label={`${student.name}: aukerak`}
+                                >
+                                    <span class="hidden sm:inline">
+                                        Aukerak
                                     </span>
-                                    <details class="teacher-menu">
-                                        <summary
-                                            aria-label={`${student.name}: aukerak`}
-                                        >
-                                            <span class="hidden sm:inline">
-                                                Aukerak
-                                            </span>
-                                            <span
-                                                aria-hidden="true"
-                                                class="text-lg sm:hidden"
+                                    <span
+                                        aria-hidden="true"
+                                        class="text-lg sm:hidden"
+                                    >
+                                        ⋯
+                                    </span>
+                                    <span
+                                        aria-hidden="true"
+                                        class="ml-2 hidden sm:inline"
+                                    >
+                                        ⌄
+                                    </span>
+                                </summary>
+                                <div class="teacher-menu-content">
+                                    {state === 'pending' &&
+                                        !project.archivedAt &&
+                                        student.studentRecordId && (
+                                            <a
+                                                href={teacherSurveyHref({
+                                                    kind: 'project',
+                                                    projectId: pid,
+                                                    participantId: student.id,
+                                                })}
                                             >
-                                                ⋯
-                                            </span>
-                                            <span
-                                                aria-hidden="true"
-                                                class="ml-2 hidden sm:inline"
-                                            >
-                                                ⌄
-                                            </span>
-                                        </summary>
-                                        <div class="teacher-menu-content">
-                                            {state === 'pending' &&
-                                                !project.archivedAt &&
-                                                student.studentRecordId && (
-                                                    <a
-                                                        href={teacherSurveyHref(
-                                                            {
-                                                                kind: 'project',
-                                                                projectId: pid,
-                                                                participantId:
-                                                                    student.id,
-                                                            },
-                                                        )}
-                                                    >
-                                                        Bete inkesta ikaslearen
-                                                        partez
-                                                    </a>
-                                                )}
+                                                Bete inkesta ikaslearen partez
+                                            </a>
+                                        )}
+                                    <button
+                                        type="button"
+                                        data-student-id={student.id}
+                                        data-student-name={student.name}
+                                        data-action={
+                                            state === 'excluded'
+                                                ? 'restore'
+                                                : 'exclude'
+                                        }
+                                    >
+                                        {state === 'excluded'
+                                            ? 'Bertaratua markatu'
+                                            : 'Absent markatu'}
+                                    </button>
+                                    {student.hasCompleted &&
+                                        !project.surveySettings
+                                            ?.activeSurveyId && (
                                             <button
                                                 type="button"
+                                                class="text-amber-700"
                                                 data-student-id={student.id}
                                                 data-student-name={student.name}
-                                                data-action={
-                                                    state === 'excluded'
-                                                        ? 'restore'
-                                                        : 'exclude'
-                                                }
+                                                data-action="reset"
                                             >
-                                                {state === 'excluded'
-                                                    ? 'Bertaratua markatu'
-                                                    : 'Absent markatu'}
+                                                Inkesta berrabiarazi
                                             </button>
-                                            {student.hasCompleted &&
-                                                !project.surveySettings
-                                                    ?.activeSurveyId && (
-                                                    <button
-                                                        type="button"
-                                                        class="text-amber-700"
-                                                        data-student-id={
-                                                            student.id
-                                                        }
-                                                        data-student-name={
-                                                            student.name
-                                                        }
-                                                        data-action="reset"
-                                                    >
-                                                        Inkesta berrabiarazi
-                                                    </button>
-                                                )}
-                                        </div>
-                                    </details>
-                                </li>
-                            );
-                        })}
-                        {filtered.length === 0 && (
-                            <li class="p-10 text-center">
-                                <p class="text-sm text-slate-500">
-                                    {allStudents.length === 0
-                                        ? 'Ez dago ikaslerik proiektu honetan.'
-                                        : search
-                                          ? 'Ez da ikaslerik aurkitu.'
-                                          : 'Ez dago ikaslerik egoera honetan.'}
-                                </p>
-                                {search && (
-                                    <a
-                                        href={filterUrl(status).replace(
-                                            /&q=[^&]*/,
-                                            '',
                                         )}
-                                        class="mt-3 inline-block text-sm text-teal-700"
-                                    >
-                                        Garbitu bilaketa
-                                    </a>
-                                )}
-                            </li>
+                                </div>
+                            </details>
+                        </li>
+                    );
+                })}
+                {filtered.length === 0 && (
+                    <li class="p-10 text-center">
+                        <p class="text-sm text-slate-500">
+                            {allStudents.length === 0
+                                ? 'Ez dago ikaslerik proiektu honetan.'
+                                : search
+                                  ? 'Ez da ikaslerik aurkitu.'
+                                  : 'Ez dago ikaslerik egoera honetan.'}
+                        </p>
+                        {search && (
+                            <a
+                                href={filterUrl(status).replace(/&q=[^&]*/, '')}
+                                class="mt-3 inline-block text-sm text-teal-700"
+                            >
+                                Garbitu bilaketa
+                            </a>
                         )}
-                    </ul>
-                </div>
-                <p class="mt-3 text-xs text-slate-500">
-                    {filtered.length} / {allStudents.length} ikasle · Absent
-                    markatutako ikasleak ez dira inkestaren bete-mailan
-                    zenbatzen.
-                </p>
-            </>
-        )}
+                    </li>
+                )}
+            </ul>
+        </div>
+        <p class="mt-3 text-xs text-slate-500">
+            {filtered.length} / {allStudents.length} ikasle · Absent markatutako
+            ikasleak ez dira inkestaren bete-mailan zenbatzen.
+        </p>
     </section>
 </AdminLayout>
 

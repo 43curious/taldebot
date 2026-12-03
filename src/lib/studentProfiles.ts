@@ -15,6 +15,7 @@ import {
 import type { DataSession } from './studentIdentity';
 import type { AssessmentValues, PreferenceKind } from './trackingTypes';
 import { knowledgeSourceLabel } from './knowledgeContext';
+import { isSkillAssessmentVersion } from './skills';
 import { academicPeriod } from './studentIdentity';
 import {
     canReadStudent,
@@ -303,10 +304,7 @@ export async function loadStudentProfiles(
             const available = history.filter(
                 (row) =>
                     activeAt(row.withdrawnAt, context.asOf) &&
-                    (row.questionnaireVersion === 'skills-v1' ||
-                        /^questionnaire-\d+\/v\d+$/.test(
-                            row.questionnaireVersion,
-                        )) &&
+                    isSkillAssessmentVersion(row.questionnaireVersion) &&
                     (!context.surveyId || row.surveyId === context.surveyId),
             );
             const local = context.projectId

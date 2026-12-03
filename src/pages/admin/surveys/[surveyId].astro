@@ -92,7 +92,6 @@ try {
 const query = new URLSearchParams({
     degree: String(parent?.degreeId ?? 'none'),
     class: String(survey.classId ?? ''),
-    survey: String(survey.id),
 });
 ---
 
@@ -155,8 +154,8 @@ const query = new URLSearchParams({
                 </a>
             )}
             {survey.kind !== 'reflection' && survey.classId && (
-                <a href={`/admin/graph?${query}`} class="teacher-button">
-                    Harremanen mapa
+                <a href={`/admin/student-reports?${query}`} class="teacher-button">
+                    Ikasleen txostenak
                 </a>
             )}
             {survey.kind !== 'reflection' &&

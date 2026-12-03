@@ -32,11 +32,9 @@ Enter teklak ez du automatikoki bidaltzen. Huts egitean sartutako datuak mantent
 
 Arbelean **Artxibatu** botoiak proiektua artxibatutako zerrendara eramaten du, datuak mantenduz. **Leheneratu** botoiak aurreko egoerara itzultzen du; egoera zaharra ezezaguna bada, prestaketara. Esteka zaharrak ez dira berriz aktibatzen; irakasleak zuzenean bete dezake berriro eskuragarri dagoen inkesta. **Ezabatu betiko** masterrentzat bakarrik da eta ezin da desegin. Proiektua, parte-hartzaileak, jatorrizko proiektuko erantzunak eta uneko taldeak ezabatzen ditu; ikasleen datatutako historia, berretsitako esleipenak eta jatorriaren datuak mantentzen ditu. Identitate zalantzagarriak edo inportatu gabeko historia badago, ebatzi lehenago edo artxibatu proiektua.
 
-## Harremanen mapa
+## Ikasleen txostenak
 
-**Klaseak → Harremanen mapa** aukeran aukeratu gradua eta klasea. Lehenetsitako **Azken harreman-erantzunak · Historia** ikuspegiak ikasle bakoitzaren azken bidalketa osoa erakusten du, bere jatorri eta datarekin. **Testuingurua** aukeran egungo ikasturteko hobespenak, proiektua edo data historikoa hautatu daiteke. Aurreko erantzunak ez dira egungo hobespen bihurtzen.
-
-Hasieran nodoak bakarrik agertzen dira; hautatutako ikaslearen loturak bakarrik erakusten dira. Berdeak elkarlana/konfort-zona adierazten du; gorriak ikaslearen saiheste-hobespena edo irakaslearen bereizketa. Txostenean iturria, data eta norabidea bereizten dira. Sarrerako loturak bigarren mailako xehetasuna dira. Nodoak arrastatu, mapa mugitu eta zooma egin daiteke; txostena eskuinean edo mugikorrean behean agertzen da.
+**Klaseak → Ikasleen txostenak** atalean aukeratu gradua, klasea eta ikaslea. **Autoebaluazioa** atalak gaitasun bakoitza bere barra-diagraman erakusten du. Barra bakoitza proiektu bateko puntuazioa da, 1–10 eskalan. Proiektuak zaharrenetik berrienera agertzen dira, bakoitzaren azken autoebaluazioarekin. Marratxoak gaitasun horren puntuazioa falta dela adierazten du.
 
 ## Taldeak prestatu eta berretsi
 
@@ -104,6 +102,6 @@ Balorazioaren esanahia eta historia: [talde-balorazioak](team-reflections.md).
 
 ## Pribatutasuna eta laguntza
 
-Ez proiektatu harremanen mapa ikasleen hobespen pribatuak agerian daudenean. Inkestak eta balorazioak izendunak dira: azaldu ikasleei nork ikus ditzakeen eta zertarako erabiliko diren. Esportazioak irakasleen lanerako dokumentu pribatuak dira. Ikusi [pribatutasuna eta datuen erabilera](privacy.md).
+Inkestak eta balorazioak izendunak dira: azaldu ikasleei nork ikus ditzakeen eta zertarako erabiliko diren. Esportazioak irakasleen lanerako dokumentu pribatuak dira. Ikusi [pribatutasuna eta datuen erabilera](privacy.md).
 
 Ikasleei prozesua azaltzeko, erabili [ikaslearen gida](student-guide.md). Gainerako atalak [dokumentazioaren aurkibidean](README.md) daude.

@@ -4,11 +4,11 @@ TaldeBot erabiltzeko eta proiektua ulertzeko gidak. Hasteko, aukeratu egin nahi 
 
 ## Erabilera
 
-| Gida                                             | Zer aurkituko duzu?                                                                      |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| [Irakaslearen gida](teacher-guide.md)            | Klaseak, moduluko taldeak, inkestak, harremanen mapa, taldeak eta amaierako balorazioak. |
-| [Ikaslearen gida](student-guide.md)              | Inkesta betetzeko urratsak eta erantzunak interpretatzeko azalpenak.                     |
-| [Pribatutasuna eta datuen erabilera](privacy.md) | Informazioaren ikusgarritasuna, testuingurua eta gordetako historia.                     |
+| Gida                                             | Zer aurkituko duzu?                                                                         |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| [Irakaslearen gida](teacher-guide.md)            | Klaseak, moduluko taldeak, inkestak, ikasleen txostenak, taldeak eta amaierako balorazioak. |
+| [Ikaslearen gida](student-guide.md)              | Inkesta betetzeko urratsak eta erantzunak interpretatzeko azalpenak.                        |
+| [Pribatutasuna eta datuen erabilera](privacy.md) | Informazioaren ikusgarritasuna, testuingurua eta gordetako historia.                        |
 
 ## Garapena eta mantentzea
 

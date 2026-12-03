@@ -16,7 +16,7 @@ Irakasleek jarraipenerako ohar pribatuak eta taldekideak bereizteko arauak ere g
 
 Irakasleen sarbidea egungo gradu edo klaseko arduraren arabera mugatzen da. Administratzaile nagusiek sarbide orokorra dute. Ohar pribatuak eta bereizketa-arauen arrazoiak egileak eta administratzaile nagusiek ikus ditzakete.
 
-Lan-hobespenak eta banakako balorazioak ez dira taldekideei erakusteko. Erantzunak izendunak dira; ez aurkeztu inkesta anonimo gisa. Harremanen mapa ez proiektatu klasearen aurrean ikasleen hobespen pribatuak ikusgai daudenean.
+Lan-hobespenak eta banakako balorazioak ez dira taldekideei erakusteko. Erantzunak izendunak dira. Ez aurkeztu inkesta anonimo gisa.
 
 ## Nola interpretatu erantzunak?
 
