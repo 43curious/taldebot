@@ -3,7 +3,9 @@ export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import ClassWorkspaceHeader from '../../components/ClassWorkspaceHeader.astro';
 import ClassWorkspaceNav from '../../components/ClassWorkspaceNav.astro';
+import StudentAssessmentCharts from '../../components/StudentAssessmentCharts.astro';
 import { selectClassScope } from '../../lib/classSelection';
+import { studentProjectAssessments } from '../../lib/studentAssessmentHistory';
 import { db } from '../../lib/db';
 import { classMembers, classes, degrees } from '../../../db/schema';
 import { asc, eq, and, inArray } from 'drizzle-orm';
@@ -21,6 +23,7 @@ import {
     requireMaster,
     isMaster,
     classFilter,
+    canReadStudent,
 } from '../../lib/access';
 const access = Astro.locals.teacherAccess;
 import Papa from 'papaparse';
@@ -449,11 +452,41 @@ const viewDegree = selectedDegree || classScope.degree;
 if (viewDegree) viewParams.set('degree', viewDegree);
 const viewClass = activeClassId || classScope.selectedClass?.id;
 if (viewClass) viewParams.set('class', String(viewClass));
+
+const studentParam = Astro.url.searchParams.get('student');
+const reportStudent =
+    !editing && studentParam
+        ? visibleGroups[0]?.students.find(
+              ({ studentRecordId }) =>
+                  studentRecordId !== null &&
+                  String(studentRecordId) === studentParam &&
+                  canReadStudent(access, studentRecordId),
+          )
+        : undefined;
+const reportStudentId = reportStudent?.studentRecordId;
+const reportHistory = reportStudentId
+    ? await studentProjectAssessments(db, access, reportStudentId)
+    : [];
+const rosterParams = new URLSearchParams();
+if (classScope.degree) rosterParams.set('degree', classScope.degree);
+if (classScope.selectedClass)
+    rosterParams.set('class', String(classScope.selectedClass.id));
+if (selectedYear) rosterParams.set('year', selectedYear);
+if (search) rosterParams.set('q', search);
+const reportUrl = (studentId: number) => {
+    const params = new URLSearchParams(rosterParams);
+    params.set('student', String(studentId));
+    if (!reportStudent) params.set('reveal', '1');
+    return `?${params}#student-report`;
+};
 ---
 
-<AdminLayout title="Klaseen kudeaketa">
+<AdminLayout title="Klaseen kudeaketa" fullScreen={!editing}>
     <section
-        class="classes-page teacher-page"
+        class:list={[
+            'classes-page teacher-page',
+            { 'flex min-h-0 flex-1 flex-col': !editing },
+        ]}
         aria-labelledby="classes-heading"
     >
         <ClassWorkspaceHeader
@@ -559,7 +592,12 @@ if (viewClass) viewParams.set('class', String(viewClass));
             </>
         ) : (
             <>
-                {classScope.selectedClass && <ClassWorkspaceNav degree={classScope.degree} classId={classScope.selectedClass.id} />}
+                {classScope.selectedClass && (
+                    <ClassWorkspaceNav
+                        degree={classScope.degree}
+                        classId={classScope.selectedClass.id}
+                    />
+                )}
                 {classScope.selectedClass && (
                     <form
                         method="GET"
@@ -1588,121 +1626,202 @@ if (viewClass) viewParams.set('class', String(viewClass));
                 </div>
             </>
         ) : (
-            <div class="teacher-panel divide-y divide-slate-100">
-                {visibleGroups.map((group) => (
-                    <section class="roster-class">
-                        <header class="flex items-center gap-4 px-5 py-4">
-                            <div class="min-w-0 flex-1">
-                                <h2 class="break-words text-sm text-slate-900">
-                                    {group.name}
+            <div
+                class="class-roster-workspace grid min-h-0 flex-1 auto-rows-max content-start gap-4 overflow-y-auto lg:grid-rows-[minmax(0,1fr)] lg:items-start lg:overflow-hidden"
+                data-report-open={reportStudent ? '' : undefined}
+                data-reveal={
+                    reportStudent &&
+                    Astro.url.searchParams.get('reveal') === '1'
+                        ? ''
+                        : undefined
+                }
+            >
+                {reportStudent && reportStudentId && (
+                    <section
+                        id="student-report"
+                        tabindex="-1"
+                        class="teacher-panel min-h-0 min-w-0 p-4 focus:outline-none sm:p-5 lg:col-start-2 lg:row-start-1 lg:max-h-full lg:overflow-y-auto"
+                        aria-labelledby="student-report-title"
+                    >
+                        <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                            <div class="min-w-0">
+                                <h2
+                                    id="student-report-title"
+                                    class="text-xs text-slate-600"
+                                >
+                                    Ikaslearen txostena
                                 </h2>
-                                <p class="mt-1 text-xs text-slate-500">
-                                    {group.degreeName} · {group.year}. maila
+                                <p class="mt-1 break-words text-xl font-semibold text-slate-900">
+                                    {reportStudent.name}
                                 </p>
                             </div>
-                            <span class="text-xs text-slate-500">
-                                {group.students.length} ikasle
-                            </span>
+                            <a
+                                class="teacher-button"
+                                href={`?${rosterParams}#report-roster`}
+                            >
+                                Itxi txostena
+                            </a>
                         </header>
-                        <div class="border-t border-slate-100">
-                            <div class="flex flex-wrap items-center justify-end gap-3 bg-slate-50/50 px-5 py-2">
-                                <a
-                                    href={`/api/admin/export-roster?classId=${group.id}`}
-                                    class="flex min-h-11 items-center text-xs text-slate-500 hover:text-teal-700"
-                                >
-                                    CSV deskargatu
-                                </a>
-                                <a
-                                    href={`/admin/classes?mode=edit&class=${group.id}#class-${group.id}`}
-                                    class="flex min-h-11 items-center text-xs font-medium text-teal-700 hover:underline"
-                                >
-                                    Kudeatu →
-                                </a>
-                            </div>
-                            <ul class="divide-y divide-slate-100 px-5">
-                                {group.students.map((student) => (
-                                    <li class="flex flex-wrap items-start gap-x-8 gap-y-2 py-3 text-sm">
-                                        <div class="min-w-0 flex-1 basis-40">
-                                            <p class="break-words font-medium text-slate-800">
-                                                {student.studentRecordId ? (
-                                                    <a
-                                                        class="hover:text-teal-700"
-                                                        href={`/admin/students/${student.studentRecordId}`}
-                                                    >
-                                                        {student.name}
-                                                    </a>
-                                                ) : (
-                                                    student.name
-                                                )}
-                                            </p>
-                                            {student.email && (
-                                                <a
-                                                    href={`mailto:${student.email}`}
-                                                    class="mt-0.5 block break-all text-xs text-slate-500 hover:text-teal-700"
-                                                >
-                                                    {student.email}
-                                                </a>
-                                            )}
-                                        </div>
-                                        <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-500">
-                                            {student.tutor && (
-                                                <span>
-                                                    Tutorea: {student.tutor}
-                                                </span>
-                                            )}
-                                            {student.academicStatus && (
-                                                <span>
-                                                    Ibilbidea:{' '}
-                                                    {student.academicStatus}
-                                                </span>
-                                            )}
-                                            {student.division && (
-                                                <span>
-                                                    {student.division ===
-                                                    'sormena'
-                                                        ? 'Sormena'
-                                                        : 'Digitala'}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </li>
-                                ))}
-                                {group.students.length === 0 && (
-                                    <li class="py-6 text-sm text-slate-500">
-                                        Ikaslerik ez oraindik.{' '}
-                                        <a
-                                            href={`/admin/classes?mode=edit&class=${group.id}#class-${group.id}`}
-                                            class="text-teal-700 hover:underline"
-                                        >
-                                            Gehitu lehen ikaslea →
-                                        </a>
-                                    </li>
-                                )}
-                            </ul>
+                        <div class="flex flex-wrap items-center gap-x-4 text-sm text-teal-700">
+                            <a
+                                class="inline-flex min-h-11 items-center hover:underline"
+                                href={`/admin/students/${reportStudentId}`}
+                            >
+                                Ikaslearen profila
+                            </a>
+                            <a
+                                href="#report-roster"
+                                class="inline-flex min-h-11 items-center hover:underline lg:hidden"
+                            >
+                                Ikasleen zerrenda ↓
+                            </a>
                         </div>
+                        <StudentAssessmentCharts history={reportHistory} />
                     </section>
-                ))}
-                {visibleGroups.length === 0 && (
-                    <div class="rounded-xl border-2 border-dashed border-slate-200 bg-white p-8 text-center">
-                        <p class="text-sm text-slate-500">
-                            {hasFilters
-                                ? 'Ez da emaitzarik aurkitu. Aldatu bilaketa edo garbitu iragazkiak.'
-                                : 'Ez dago klaserik oraindik.'}
-                        </p>
-                        <a
-                            href={
-                                hasFilters
-                                    ? `/admin/classes?${new URLSearchParams({ degree: classScope.degree, class: String(classScope.selectedClass?.id || '') })}`
-                                    : `/admin/classes?mode=edit&degree=${classScope.degree}`
-                            }
-                            class="mt-4 inline-flex min-h-11 items-center rounded-lg bg-teal-600 px-4 text-sm font-medium text-white hover:bg-teal-700"
-                        >
-                            {hasFilters
-                                ? 'Garbitu iragazkiak'
-                                : 'Sortu lehen klasea'}
-                        </a>
-                    </div>
                 )}
+                <div
+                    id="report-roster"
+                    role="region"
+                    aria-label="Ikasleak"
+                    tabindex="-1"
+                    class="teacher-panel min-h-0 min-w-0 divide-y divide-slate-100 focus:outline-none lg:col-start-1 lg:row-start-1 lg:max-h-full lg:overflow-y-auto"
+                >
+                    {visibleGroups.map((group) => (
+                        <section class="roster-class">
+                            <header class="flex items-center gap-4 px-5 py-4">
+                                <div class="min-w-0 flex-1">
+                                    <h2 class="break-words text-sm text-slate-900">
+                                        {group.name}
+                                    </h2>
+                                    <p class="mt-1 text-xs text-slate-500">
+                                        {group.degreeName} · {group.year}. maila
+                                    </p>
+                                </div>
+                                <span class="text-xs text-slate-500">
+                                    {group.students.length} ikasle
+                                </span>
+                            </header>
+                            <div class="border-t border-slate-100">
+                                <div class="flex flex-wrap items-center justify-end gap-3 bg-slate-50/50 px-5 py-2">
+                                    <a
+                                        href={`/api/admin/export-roster?classId=${group.id}`}
+                                        class="flex min-h-11 items-center text-xs text-slate-500 hover:text-teal-700"
+                                    >
+                                        CSV deskargatu
+                                    </a>
+                                    <a
+                                        href={`/admin/classes?mode=edit&class=${group.id}#class-${group.id}`}
+                                        class="flex min-h-11 items-center text-xs font-medium text-teal-700 hover:underline"
+                                    >
+                                        Kudeatu →
+                                    </a>
+                                </div>
+                                <ul class="divide-y divide-slate-100 px-5">
+                                    {group.students.map((student) => (
+                                        <li
+                                            class:list={[
+                                                'relative -mx-5 flex flex-wrap items-start gap-x-8 gap-y-2 px-5 py-3 text-sm',
+                                                {
+                                                    'bg-teal-50':
+                                                        student.studentRecordId ===
+                                                        reportStudentId,
+                                                },
+                                            ]}
+                                        >
+                                            <div class="min-w-0 flex-1 basis-40">
+                                                <p class="break-words font-medium text-slate-800">
+                                                    {student.studentRecordId &&
+                                                    canReadStudent(
+                                                        access,
+                                                        student.studentRecordId,
+                                                    ) ? (
+                                                        <a
+                                                            class="hover:text-teal-700 after:absolute after:inset-0 aria-[current=true]:text-teal-800"
+                                                            href={reportUrl(
+                                                                student.studentRecordId,
+                                                            )}
+                                                            aria-current={
+                                                                student.studentRecordId ===
+                                                                reportStudentId
+                                                                    ? 'true'
+                                                                    : undefined
+                                                            }
+                                                        >
+                                                            {student.name}
+                                                        </a>
+                                                    ) : (
+                                                        student.name
+                                                    )}
+                                                </p>
+                                                {student.email && (
+                                                    <a
+                                                        href={`mailto:${student.email}`}
+                                                        class="relative z-10 mt-0.5 inline-block max-w-full break-all text-xs text-slate-500 hover:text-teal-700"
+                                                    >
+                                                        {student.email}
+                                                    </a>
+                                                )}
+                                            </div>
+                                            <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-500">
+                                                {student.tutor && (
+                                                    <span>
+                                                        Tutorea: {student.tutor}
+                                                    </span>
+                                                )}
+                                                {student.academicStatus && (
+                                                    <span>
+                                                        Ibilbidea:{' '}
+                                                        {student.academicStatus}
+                                                    </span>
+                                                )}
+                                                {student.division && (
+                                                    <span>
+                                                        {student.division ===
+                                                        'sormena'
+                                                            ? 'Sormena'
+                                                            : 'Digitala'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </li>
+                                    ))}
+                                    {group.students.length === 0 && (
+                                        <li class="py-6 text-sm text-slate-500">
+                                            Ikaslerik ez oraindik.{' '}
+                                            <a
+                                                href={`/admin/classes?mode=edit&class=${group.id}#class-${group.id}`}
+                                                class="text-teal-700 hover:underline"
+                                            >
+                                                Gehitu lehen ikaslea →
+                                            </a>
+                                        </li>
+                                    )}
+                                </ul>
+                            </div>
+                        </section>
+                    ))}
+                    {visibleGroups.length === 0 && (
+                        <div class="rounded-xl border-2 border-dashed border-slate-200 bg-white p-8 text-center">
+                            <p class="text-sm text-slate-500">
+                                {hasFilters
+                                    ? 'Ez da emaitzarik aurkitu. Aldatu bilaketa edo garbitu iragazkiak.'
+                                    : 'Ez dago klaserik oraindik.'}
+                            </p>
+                            <a
+                                href={
+                                    hasFilters
+                                        ? `/admin/classes?${new URLSearchParams({ degree: classScope.degree, class: String(classScope.selectedClass?.id || '') })}`
+                                        : `/admin/classes?mode=edit&degree=${classScope.degree}`
+                                }
+                                class="mt-4 inline-flex min-h-11 items-center rounded-lg bg-teal-600 px-4 text-sm font-medium text-white hover:bg-teal-700"
+                            >
+                                {hasFilters
+                                    ? 'Garbitu iragazkiak'
+                                    : 'Sortu lehen klasea'}
+                            </a>
+                        </div>
+                    )}
+                </div>
             </div>
         )}
     </section>
@@ -1729,6 +1848,28 @@ if (viewClass) viewParams.set('class', String(viewClass));
         }
     });
     csv?.addEventListener('input', () => csv.setCustomValidity(''));
+
+    const roster = document.getElementById('report-roster');
+    const active = roster?.querySelector('[aria-current="true"]');
+    const showSelectedStudent = () => {
+        if (!roster || !active) return;
+        const viewport = roster.getBoundingClientRect();
+        const row = active.getBoundingClientRect();
+        if (row.top < viewport.top) roster.scrollTop += row.top - viewport.top;
+        if (row.bottom > viewport.bottom)
+            roster.scrollTop += row.bottom - viewport.bottom;
+    };
+    showSelectedStudent();
+
+    const opening = roster?.closest('[data-reveal]');
+    if (opening) {
+        opening.addEventListener('animationend', showSelectedStudent, {
+            once: true,
+        });
+        const url = new URL(location.href);
+        url.searchParams.delete('reveal');
+        history.replaceState(history.state, '', url);
+    }
 </script>
 <style>
     details[open] > summary .chevron {
@@ -1755,5 +1896,30 @@ if (viewClass) viewParams.set('class', String(viewClass));
     }
     .classes-page .roster-class > header {
         min-height: 5rem;
+    }
+    @media (min-width: 1024px) {
+        .class-roster-workspace[data-report-open] {
+            grid-template-columns: minmax(12rem, 27%) minmax(0, 1fr);
+        }
+    }
+    @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+        .class-roster-workspace[data-reveal] {
+            animation: open-report 240ms ease-out;
+        }
+        .class-roster-workspace[data-reveal] #student-report {
+            animation: reveal-report 240ms ease-out;
+        }
+    }
+    @keyframes open-report {
+        from {
+            grid-template-columns: minmax(12rem, 100%) minmax(0, 1fr);
+            column-gap: 0;
+        }
+    }
+    @keyframes reveal-report {
+        from {
+            opacity: 0;
+            transform: translateX(0.75rem);
+        }
     }
 </style>

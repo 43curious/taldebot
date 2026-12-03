@@ -9,7 +9,7 @@ The class remains the workspace; the student remains a durable person across con
 3. Save and use **Galdera-sorta probatu (daturik gorde gabe)**. The authenticated preview uses fictional students and a validation-only endpoint, including for actual collaboration. It creates no invitations, responses, knowledge or assignment records. The existing **Inkesta probatu** still previews the original four-step survey.
 4. Create/open a survey: choose a saved questionnaire, class, optional Sormena/Digitala specialty and zero or more module groups. Groups are combined as a union, then intersected with the specialty, with one audience row per durable student. Zero groups means the whole class. An optional project requires the audience to be active participants in that project; project motivation requires a linked project.
 5. Use **Bete inkesta ikaslearen partez** beside the student to enter answers directly. Check the student and collection, then acknowledge entry on their behalf. The authenticated teacher is recorded with the answers; creating/copying personal links is no longer a teacher-facing workflow. Previously issued valid student links remain usable under their existing expiry and single-use checks.
-6. Inspect completion and the original answers in the survey. **Erantzunak CSV** exports each answered version’s actual wording, stable keys, unknown/empty values and provenance. The export contains private teacher data and escapes spreadsheet formulas. Open **Ikasleen txostenak** for the class roster and individual charts of project self-assessments. Closing the collection disables its links and keeps the responses available.
+6. Inspect completion and the original answers in the survey. **Erantzunak CSV** exports each answered version’s actual wording, stable keys, unknown/empty values and provenance. The export contains private teacher data and escapes spreadsheet formulas. Open **Ikasleen zerrenda** and select a student to chart their project self-assessments. Closing the collection disables its links and keeps the responses available.
 
 ## Preservation and ownership
 
@@ -27,7 +27,7 @@ The class remains the workspace; the student remains a durable person across con
 
 Individual student profiles show original survey/version links and separately sourced collaboration/assignment histories, including differing accounts. The profile's selected-survey view uses that survey's actual responses. General current-period/history views can combine the latest applicable answer for each preference kind, with its own original source/date. Missing skills remain unknown rather than zero or five.
 
-**Ikasleen txostenak** uses the latest comparable self-assessment for each project. **Bilakaera** charts one selected skill across projects in chronological order. **Proiektuka** charts all skills for one selected project. Both views leave unanswered scores blank.
+**Ikaslearen txostena** on the class roster uses the latest comparable self-assessment for each project. **Bilakaera** charts one selected skill across projects in chronological order. **Proiektuka** charts all skills for one selected project. Both views leave unanswered scores blank.
 
 When showing an answered collection, `/admin/surveys/:id` renders questions from each response's actual version and peers present by its submission date. Definition edits, current names and later additions do not rewrite the original wording or turn absent answers into negative reports.
 

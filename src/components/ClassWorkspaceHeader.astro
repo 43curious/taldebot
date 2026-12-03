@@ -1,5 +1,4 @@
 ---
-import AdminSectionNav from './AdminSectionNav.astro';
 import ClassSelector from './ClassSelector.astro';
 import type { DegreeOption, selectClassScope } from '../lib/classSelection';
 
@@ -17,6 +16,5 @@ const { degrees, scope, showSelector = true } = Astro.props;
         <h1 id="classes-heading">Klaseak</h1>
         <slot name="actions" />
     </div>
-    <AdminSectionNav section="classes" scope={scope} />
     {showSelector && <ClassSelector degrees={degrees} scope={scope} compact />}
 </header>

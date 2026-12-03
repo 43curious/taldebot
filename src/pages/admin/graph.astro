@@ -6,5 +6,5 @@ for (const key of ['degree', 'class', 'year']) {
     const value = Astro.url.searchParams.get(key);
     if (value) scope.set(key, value);
 }
-return Astro.redirect(`/admin/student-reports${scope.size ? `?${scope}` : ''}`);
+return Astro.redirect(`/admin/classes${scope.size ? `?${scope}` : ''}`);
 ---

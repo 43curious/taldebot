@@ -336,9 +336,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(browse).toContain('Sormena');
         expect(browse).toContain('id="scope-degree"');
         expect(browse).toContain('id="scope-class"');
-        expect(browse).toMatch(
-            /href="\/admin\/student-reports\?degree=1&amp;class=1"/,
-        );
+        expect(browse).not.toContain('id="student-report"');
         expect(browse).not.toContain('Miren');
         expect(browse).not.toContain('Leire');
         const edit = await (
@@ -597,7 +595,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
                 headers: { cookie },
             })
         ).text();
-        expect(reports).toContain('Ikasleen txostenak');
+        expect(reports).toContain('id="report-roster"');
         expect(reports).toContain('Ane');
         expect(reports).toContain('Iker');
         expect(reports).not.toContain('Leire');
@@ -607,16 +605,18 @@ it('keeps class and dashboard actions available after a real login', async () =>
             )
         ).rows[0];
         const reportUrl = new URL(
-            `/admin/student-reports?degree=1&class=1&student=${aneId}#student-report`,
+            `/admin/classes?degree=1&class=1&student=${aneId}#student-report`,
             base,
         );
         expect(reports).toContain(
-            `href="?degree=1&amp;class=1&amp;student=${aneId}#student-report"`,
+            `href="?degree=1&amp;class=1&amp;student=${aneId}&amp;reveal=1#student-report"`,
         );
         const report = await (
             await fetch(reportUrl, { headers: { cookie } })
         ).text();
         expect(report).toContain('Ikaslearen txostena');
+        expect(report).toContain('href="?degree=1&amp;class=1#report-roster"');
+        expect(report).toContain(`href="/admin/students/${aneId}"`);
         expect(report).toContain('Autoebaluazioa');
         expect(report).toContain('Sormena');
         expect(report).toContain('Film lab');
@@ -624,12 +624,14 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(report.match(/<figure\b/g)).toHaveLength(1);
         expect(report).not.toContain('Konfort-zona');
         expect(report).not.toContain('Saihestuak');
+        reportUrl.searchParams.set('q', 'ane');
         reportUrl.searchParams.set('skill', 'writing');
         const writingReport = await (
             await fetch(reportUrl, { headers: { cookie } })
         ).text();
         expect(writingReport).toMatch(/<figcaption[^>]*>\s*Idazketa/);
         expect(writingReport).toMatch(/height:\s*40%/);
+        expect(writingReport).toContain('name="q" value="ane"');
         reportUrl.searchParams.set('view', 'project');
         reportUrl.searchParams.set('project', '1');
         const projectReport = await (
@@ -639,6 +641,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(projectReport).toMatch(/<select[^>]*name="project"/);
         expect(projectReport).toMatch(/height:\s*70%/);
         expect(projectReport).toMatch(/height:\s*40%/);
+        reportUrl.searchParams.delete('q');
         reportUrl.searchParams.set('degree', '2');
         reportUrl.searchParams.set('class', '2');
         const otherReports = await (
@@ -646,6 +649,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
         ).text();
         expect(otherReports).toContain('Leire');
         expect(otherReports).not.toContain('Film lab');
+        expect(otherReports).not.toContain('id="student-report"');
         const empty = await classPage('q=not-found');
         expect(empty).toContain('Ez da emaitzarik aurkitu');
         expect(empty).toContain('Garbitu iragazkiak');
@@ -854,7 +858,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
             ?.split(';')[0];
         const scopedHeaders = { cookie: scopedCookie };
         const teacherReports = await fetch(
-            `${base}/admin/student-reports?degree=1&class=1`,
+            `${base}/admin/classes?degree=1&class=1&student=${aneId}`,
             {
                 headers: scopedHeaders,
             },
@@ -863,9 +867,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
         const teacherReportsHtml = await teacherReports.text();
         expect(teacherReportsHtml).toContain('Ane');
         expect(teacherReportsHtml).not.toContain('Leire');
-        expect(teacherReportsHtml).toMatch(
-            /href="\/admin\/classes\?degree=1&amp;class=1"/,
-        );
+        expect(teacherReportsHtml).toContain('Ikaslearen txostena');
         const teacherSettings = await fetch(`${base}/admin/profile`, {
             headers: scopedHeaders,
         });
@@ -957,7 +959,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
             ).status,
         ).toBe(403);
         const scopedReports = await (
-            await fetch(`${base}/admin/student-reports?degree=2&class=2`, {
+            await fetch(`${base}/admin/classes?degree=2&class=2`, {
                 headers: scopedHeaders,
             })
         ).text();

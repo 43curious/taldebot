@@ -55,7 +55,7 @@ const bars =
           : [];
 
 const selection = new URLSearchParams();
-for (const key of ['degree', 'class', 'year', 'student']) {
+for (const key of ['degree', 'class', 'year', 'q', 'student']) {
     const value = request.get(key);
     if (value !== null) selection.set(key, value);
 }

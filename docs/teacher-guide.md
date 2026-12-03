@@ -4,7 +4,7 @@ TaldeBot-ek ikaslearen etengabeko jarraipena eta proiektuko parte-hartzea bereiz
 
 ## Klasea eta jarraipena
 
-Masterrak **Ezarpenak → Erabiltzaileen kudeaketa** orrian esleitzen ditu irakasleen gradu edo klaseko baimenak. Aukeratu gradua eta klasea **Klaseak → Zerrenda** orrian; zerrenda kontrolen azpian dago. Ikaslearen izenak bere profil iraunkorra irekitzen du: datatutako gaitasunak, hobespenak, matrikulak eta berretsitako esleipenak.
+Masterrak **Ezarpenak → Erabiltzaileen kudeaketa** orrian esleitzen ditu irakasleen gradu edo klaseko baimenak. Aukeratu gradua eta klasea **Klaseak** orrian. Sakatu ikaslearen izena txostena irekitzeko. **Ikaslearen profila** estekak datatutako gaitasunak, hobespenak, matrikulak eta berretsitako esleipenak irekitzen ditu.
 
 **Klaseak editatu** aukeran datuak editatu edo CSV inportatu. Ikaslearen aukeretan **Beste matrikula gehitu** hautatzeak beste klaseko matrikula gehitzen du, oraingoa eta beste matrikulak mantenduz. **Oraingoa amaitu eta lekuz aldatu** hautatzeak une horretako klaseko matrikula bakarrik amaitzen du eta helmugakoa gehitzen du. Matrikula amaitzeak egungo zerrenda horretatik kentzen du, beste matrikulak eta jarraipena gordeaz. Sarbidea egungo arduraren arabera aldatzen da. Ohar pribatuak egileak eta masterrak ikusten dituzte.
 
@@ -34,7 +34,7 @@ Arbelean **Artxibatu** botoiak proiektua artxibatutako zerrendara eramaten du, d
 
 ## Ikasleen txostenak
 
-**Klaseak → Ikasleen txostenak** atalean aukeratu gradua, klasea eta ikaslea. **Autoebaluazioa** ataleko **Bilakaera** ikuspegian, aukeratu gaitasun bat proiektuetan zehar duen bilakaera ikusteko, zaharrenetik berrienera. **Proiektuka** ikuspegian, aukeratu proiektu bat haren gaitasun guztiak grafiko bakarrean ikusteko. Bi grafikoek proiektu bakoitzeko azken autoebaluazioa erabiltzen dute, 1–10 eskalan. Marratxoak puntuazioa falta dela adierazten du.
+**Klaseak** orriko zerrendan, hautatu ikasle bat **Ikaslearen txostena** irekitzeko. **Bilakaera** ikuspegian, aukeratu gaitasun bat proiektuetan zehar duen bilakaera ikusteko, zaharrenetik berrienera. **Proiektuka** ikuspegian, aukeratu proiektu bat haren gaitasun guztiak grafiko bakarrean ikusteko. Bi grafikoek proiektu bakoitzeko azken autoebaluazioa erabiltzen dute, 1–10 eskalan. Marratxoak puntuazioa falta dela adierazten du.
 
 ## Taldeak prestatu eta berretsi
 

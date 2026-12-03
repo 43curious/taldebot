@@ -1,23 +1,15 @@
 ---
-type Props = (
-    | { section: 'surveys' | 'settings' }
-    | {
-          section: 'classes';
-          scope: { degree: string; selectedClass?: { id: number } };
-      }
-) & { class?: string };
+interface Props {
+    section: 'surveys' | 'settings';
+    class?: string;
+}
 
 const props = Astro.props;
 const labels = {
-    classes: 'Klaseen ikuspegiak',
     surveys: 'Inkesten aukerak',
     settings: 'Ezarpenen aukerak',
 };
 const links = {
-    classes: [
-        { href: '/admin/classes', label: 'Zerrenda' },
-        { href: '/admin/student-reports', label: 'Ikasleen txostenak' },
-    ],
     surveys: [
         { href: '/admin/surveys', label: 'Inkestak' },
         { href: '/admin/questionnaires', label: 'Galdera-sortak' },
@@ -40,13 +32,6 @@ const links = {
             : []),
     ],
 };
-const query = new URLSearchParams();
-if (props.section === 'classes') {
-    if (props.scope.degree) query.set('degree', props.scope.degree);
-    if (props.scope.selectedClass)
-        query.set('class', String(props.scope.selectedClass.id));
-}
-const suffix = query.size ? `?${query}` : '';
 ---
 
 <nav
@@ -55,7 +40,7 @@ const suffix = query.size ? `?${query}` : '';
 >
     {links[props.section].map((link) => (
         <a
-            href={`${link.href}${suffix}`}
+            href={link.href}
             aria-current={Astro.url.pathname === link.href ? 'page' : undefined}
         >
             {link.label}
