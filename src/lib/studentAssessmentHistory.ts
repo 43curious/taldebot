@@ -6,6 +6,7 @@ import type { DataSession } from './studentIdentity';
 import type { SelfAssessment } from './studentReport';
 
 export interface ProjectSelfAssessment {
+    id: number;
     name: string;
     createdAt: string | null;
     values: SelfAssessment;
@@ -70,6 +71,7 @@ export async function studentProjectAssessments(
         )
             continue;
         history.set(row.projectId, {
+            id: row.projectId,
             name: row.name,
             createdAt: row.createdAt,
             values: row.values,

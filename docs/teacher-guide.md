@@ -34,7 +34,7 @@ Arbelean **Artxibatu** botoiak proiektua artxibatutako zerrendara eramaten du, d
 
 ## Ikasleen txostenak
 
-**Klaseak → Ikasleen txostenak** atalean aukeratu gradua, klasea eta ikaslea. **Autoebaluazioa** atalak gaitasun bakoitza bere barra-diagraman erakusten du. Barra bakoitza proiektu bateko puntuazioa da, 1–10 eskalan. Proiektuak zaharrenetik berrienera agertzen dira, bakoitzaren azken autoebaluazioarekin. Marratxoak gaitasun horren puntuazioa falta dela adierazten du.
+**Klaseak → Ikasleen txostenak** atalean aukeratu gradua, klasea eta ikaslea. **Autoebaluazioa** ataleko **Bilakaera** ikuspegian, aukeratu gaitasun bat proiektuetan zehar duen bilakaera ikusteko, zaharrenetik berrienera. **Proiektuka** ikuspegian, aukeratu proiektu bat haren gaitasun guztiak grafiko bakarrean ikusteko. Bi grafikoek proiektu bakoitzeko azken autoebaluazioa erabiltzen dute, 1–10 eskalan. Marratxoak puntuazioa falta dela adierazten du.
 
 ## Taldeak prestatu eta berretsi
 

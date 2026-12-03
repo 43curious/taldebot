@@ -99,8 +99,18 @@ it('selects one comparable assessment per project in project order, including de
         const access = await teachingAccess(db, teacher);
         const history = await studentProjectAssessments(db, access, student.id);
         expect(history).toEqual([
-            { name: 'Film', createdAt: older.createdAt, values: score(7) },
-            { name: 'Film', createdAt: newer.createdAt, values: score(9) },
+            {
+                id: older.id,
+                name: 'Film',
+                createdAt: older.createdAt,
+                values: score(7),
+            },
+            {
+                id: newer.id,
+                name: 'Film',
+                createdAt: newer.createdAt,
+                values: score(9),
+            },
         ]);
         await expect(
             studentProjectAssessments(db, access, peer.id),

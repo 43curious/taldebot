@@ -620,7 +620,8 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(report).toContain('Autoebaluazioa');
         expect(report).toContain('Sormena');
         expect(report).toContain('Film lab');
-        expect(report).toContain('height: 70%');
+        expect(report).toMatch(/height:\s*70%/);
+        expect(report.match(/<figure\b/g)).toHaveLength(1);
         expect(report).not.toContain('Konfort-zona');
         expect(report).not.toContain('Saihestuak');
         reportUrl.searchParams.set('degree', '2');

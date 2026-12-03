@@ -27,7 +27,7 @@ The class remains the workspace; the student remains a durable person across con
 
 Individual student profiles show original survey/version links and separately sourced collaboration/assignment histories, including differing accounts. The profile's selected-survey view uses that survey's actual responses. General current-period/history views can combine the latest applicable answer for each preference kind, with its own original source/date. Missing skills remain unknown rather than zero or five.
 
-**Ikasleen txostenak** groups the latest comparable self-assessments by project. Each skill chart uses the same chronological project order and leaves unanswered scores blank.
+**Ikasleen txostenak** uses the latest comparable self-assessment for each project. **Bilakaera** charts one selected skill across projects in chronological order. **Proiektuka** charts all skills for one selected project. Both views leave unanswered scores blank.
 
 When showing an answered collection, `/admin/surveys/:id` renders questions from each response's actual version and peers present by its submission date. Definition edits, current names and later additions do not rewrite the original wording or turn absent answers into negative reports.
 
