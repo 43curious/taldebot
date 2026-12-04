@@ -7,6 +7,6 @@ interface WindowEventMap {
 declare namespace App {
     interface Locals {
         teacherAccess: import('./lib/access').TeacherAccess;
-        teacher: typeof import('../db/schema').users.$inferSelect;
+        teacher: import('./lib/access').TeacherAccount;
     }
 }

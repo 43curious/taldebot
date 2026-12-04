@@ -16,48 +16,25 @@ export interface TeacherAccess {
     projectIds: Set<number>;
 }
 
-// Recheck the account/role and current grants inside teacher submission transactions.
-export async function currentTeacher(
-    store: Pick<AppDatabase, 'query' | 'all'>,
-    actor: TeacherActor,
-) {
-    const user = await store.query.users.findFirst({
-        where: eq(users.id, actor.id),
-    });
-    if (!user)
-        throw new InputError('Irakaslearen kontua ez dago erabilgarri.', 403);
-    const access = await teachingAccess(store, user);
-    const entry: EntryProvenance = {
-        kind: 'teacher',
-        teacherId: user.id,
-        teacherName: user.fullName || user.username,
-    };
-    return { access, entry };
-}
+export type TeacherAccount = Pick<
+    typeof users.$inferSelect,
+    'id' | 'role' | 'username' | 'fullName' | 'email'
+>;
 
-export async function teachingAccess(
-    db: Pick<AppDatabase, 'all'>,
-    actor: TeacherActor,
-): Promise<TeacherAccess> {
-    const access: TeacherAccess = {
-        actor,
-        classIds: new Set(),
-        degreeIds: new Set(),
-        studentIds: new Set(),
-        projectIds: new Set(),
-    };
-    if (actor.role === 'master') return access;
+type TeachingScope = {
+    kind: 'class' | 'degree' | 'student' | 'project';
+    id: number;
+};
+
+function teachingScopeQuery(actorId: number) {
     // One statement reads a consistent responsibility snapshot without transferring
     // unrelated rosters, participant snapshots or private enrollment metadata.
-    const scopes = await db.all<{
-        kind: 'class' | 'degree' | 'student' | 'project';
-        id: number;
-    }>(sql`
+    return sql`
         WITH granted_classes AS (
             SELECT c.id, c.degree_id FROM classes c
             WHERE EXISTS (
                 SELECT 1 FROM teacher_responsibilities r
-                WHERE r.user_id = ${actor.id}
+                WHERE r.user_id = ${actorId}
                 AND (r.class_id = c.id OR r.degree_id = c.degree_id)
             )
         ), visible_students AS (
@@ -66,7 +43,7 @@ export async function teachingAccess(
             WHERE e.ended_at IS NULL
             UNION
             SELECT s.id FROM student_records s
-            WHERE s.created_by = ${actor.id}
+            WHERE s.created_by = ${actorId}
             AND NOT EXISTS (
                 SELECT 1 FROM enrollments e
                 WHERE e.student_id = s.id AND e.ended_at IS NULL
@@ -77,14 +54,27 @@ export async function teachingAccess(
                 SELECT 1 FROM students s WHERE s.project_id = p.id
                 AND (s.student_record_id IS NULL OR s.student_record_id NOT IN (SELECT id FROM visible_students))
             )
-            AND (p.owner_id = ${actor.id} OR EXISTS (SELECT 1 FROM students s WHERE s.project_id = p.id))
+            AND (p.owner_id = ${actorId} OR EXISTS (SELECT 1 FROM students s WHERE s.project_id = p.id))
         )
         SELECT 'class' AS kind, id FROM granted_classes
         UNION SELECT 'degree', degree_id FROM granted_classes WHERE degree_id IS NOT NULL
-        UNION SELECT 'degree', degree_id FROM teacher_responsibilities WHERE user_id = ${actor.id} AND degree_id IS NOT NULL
+        UNION SELECT 'degree', degree_id FROM teacher_responsibilities WHERE user_id = ${actorId} AND degree_id IS NOT NULL
         UNION SELECT 'student', id FROM visible_students
         UNION SELECT 'project', id FROM visible_projects
-    `);
+    `;
+}
+
+function accessFromScopes(
+    actor: TeacherActor,
+    scopes: TeachingScope[],
+): TeacherAccess {
+    const access: TeacherAccess = {
+        actor: { id: actor.id, role: actor.role },
+        classIds: new Set(),
+        degreeIds: new Set(),
+        studentIds: new Set(),
+        projectIds: new Set(),
+    };
     for (const { kind, id } of scopes) {
         if (kind === 'class') access.classIds.add(id);
         else if (kind === 'degree') access.degreeIds.add(id);
@@ -92,6 +82,65 @@ export async function teachingAccess(
         else access.projectIds.add(id);
     }
     return access;
+}
+
+export async function teachingAccess(
+    db: Pick<AppDatabase, 'all'>,
+    actor: TeacherActor,
+): Promise<TeacherAccess> {
+    const scopes =
+        actor.role === 'master'
+            ? []
+            : await db.all<TeachingScope>(teachingScopeQuery(actor.id));
+    return accessFromScopes(actor, scopes);
+}
+
+// A signed-in request reads the current account and its grants in one snapshot.
+export async function signedInTeacher(
+    store: Pick<AppDatabase, 'select'>,
+    actorId: number,
+) {
+    const state = await store
+        .select({
+            user: {
+                id: users.id,
+                role: users.role,
+                username: users.username,
+                fullName: users.fullName,
+                email: users.email,
+            },
+            scopes: sql<TeachingScope[]>`
+            CASE WHEN ${users.role} = 'master' THEN '[]'
+            ELSE (SELECT json_group_array(json_object('kind', kind, 'id', id))
+                  FROM (${teachingScopeQuery(actorId)}) AS scope)
+            END
+        `.mapWith((value: string): TeachingScope[] => JSON.parse(value)),
+        })
+        .from(users)
+        .where(eq(users.id, actorId))
+        .get();
+    if (!state) return undefined;
+    return {
+        user: state.user,
+        access: accessFromScopes(state.user, state.scopes),
+    };
+}
+
+// Recheck the account and grants inside teacher submission transactions.
+export async function currentTeacher(
+    store: Pick<AppDatabase, 'select'>,
+    actor: TeacherActor,
+) {
+    const state = await signedInTeacher(store, actor.id);
+    if (!state)
+        throw new InputError('Irakaslearen kontua ez dago erabilgarri.', 403);
+    const { user, access } = state;
+    const entry: EntryProvenance = {
+        kind: 'teacher',
+        teacherId: user.id,
+        teacherName: user.fullName || user.username,
+    };
+    return { access, entry };
 }
 export const isMaster = (access: TeacherAccess) =>
     access.actor.role === 'master';

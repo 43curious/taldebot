@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../../db/schema';
-import { teachingAccess } from '../access';
+import { currentTeacher, teachingAccess } from '../access';
 import { testDatabase } from './testDatabase';
 
 it('loads current responsibilities in one query while preserving class, identity and project isolation', async () => {
@@ -118,6 +118,11 @@ it('loads current responsibilities in one query while preserving class, identity
             new Set([projects[0].id, projects[3].id]),
         );
         expect(f.queryCount()).toBe(1);
+        f.clearQueryCount();
+        const signedIn = await currentTeacher(f.db, teacher);
+        expect(signedIn.access.studentIds).toEqual(access.studentIds);
+        expect(signedIn.access.projectIds).toEqual(access.projectIds);
+        expect(f.queryCount()).toBe(1);
         await f.db.insert(schema.teacherResponsibilities).values([
             { userId: teacher.id, degreeId: degree.id },
             { userId: teacher.id, degreeId: emptyDegree.id },
@@ -136,6 +141,19 @@ it('loads current responsibilities in one query while preserving class, identity
             new Set([people[3].id, people[5].id]),
         );
         expect(access.projectIds).toEqual(new Set([projects[3].id]));
+        expect((await currentTeacher(f.db, teacher)).access.classIds.size).toBe(
+            0,
+        );
+        await f.db
+            .update(schema.users)
+            .set({ role: 'master' })
+            .where(eq(schema.users.id, other.id));
+        expect((await currentTeacher(f.db, other)).access.actor.role).toBe(
+            'master',
+        );
+        await expect(
+            currentTeacher(f.db, { id: other.id + 1, role: 'master' }),
+        ).rejects.toMatchObject({ status: 403 });
         f.clearQueryCount();
         await teachingAccess(f.db, { id: other.id, role: 'master' });
         expect(f.queryCount()).toBe(0);

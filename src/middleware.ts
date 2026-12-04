@@ -1,8 +1,6 @@
 import { defineMiddleware } from 'astro/middleware';
-import { users } from '../db/schema';
-import { eq } from 'drizzle-orm';
 import {
-    teachingAccess,
+    signedInTeacher,
     requireMaster,
     requireProject,
     requireStudent,
@@ -31,22 +29,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
                     context.session?.get<number>('adminId'),
                 );
                 // Resolve the session before middleware loads the database client.
-                const db = adminId ? (await import('./lib/db')).db : undefined;
-                const user =
-                    db && adminId
-                        ? await timed('user', () =>
-                              db.query.users.findFirst({
-                                  where: eq(users.id, adminId),
-                              }),
-                          )
-                        : null;
-                if (!user || !db)
+                const teacher = adminId
+                    ? await timed('access', async () =>
+                          signedInTeacher(
+                              (await import('./lib/db')).db,
+                              adminId,
+                          ),
+                      )
+                    : undefined;
+                if (!teacher)
                     return path.startsWith('/api/')
                         ? new Response('Unauthorized', { status: 401 })
                         : context.redirect('/admin/login');
-                const access = await timed('access', () =>
-                    teachingAccess(db, user),
-                );
+                const { access, user } = teacher;
                 context.locals.teacherAccess = access;
                 context.locals.teacher = user;
                 try {
