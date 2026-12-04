@@ -1,7 +1,20 @@
-import { count, inArray, sql } from 'drizzle-orm';
 import {
+    and,
+    count,
+    desc,
+    eq,
+    exists,
+    getTableColumns,
+    inArray,
+    isNotNull,
+    sql,
+} from 'drizzle-orm';
+import {
+    confirmedAssignments,
+    projects,
     students,
     responses,
+    teams,
     surveyCollections,
     surveyParticipants,
     surveyResponses,
@@ -12,11 +25,58 @@ import { scoredSkills } from './skills';
 import type { AssessmentValues } from './trackingTypes';
 
 export async function loadDashboard(db: AppDatabase, access?: TeacherAccess) {
-    const [projects, counts] = await Promise.all([
-        db.query.projects.findMany({
-            where: access ? projectFilter(access) : undefined,
-            orderBy: (row, { desc }) => [desc(row.createdAt)],
-        }),
+    const projectIds =
+        access && !isMaster(access) ? [...access.projectIds] : undefined;
+    const savedTeamProjects = db
+        .selectDistinct({ projectId: teams.projectId })
+        .from(teams)
+        .where(projectIds ? inArray(teams.projectId, projectIds) : undefined)
+        .as('saved_team_projects');
+    // Load card status alongside the grouped roster counts to avoid a second remote round trip.
+    const [cards, counts] = await Promise.all([
+        db
+            .select({
+                ...getTableColumns(projects),
+                hasAssignment: exists(
+                    db
+                        .select({ id: confirmedAssignments.id })
+                        .from(confirmedAssignments)
+                        .where(eq(confirmedAssignments.projectId, projects.id)),
+                ).mapWith(Boolean),
+                hasSavedTeams: isNotNull(savedTeamProjects.projectId).mapWith(
+                    Boolean,
+                ),
+                survey: {
+                    id: surveyCollections.id,
+                    kind: surveyCollections.kind,
+                    closedAt: surveyCollections.closedAt,
+                },
+                audience: db.$count(
+                    surveyParticipants,
+                    eq(surveyParticipants.surveyId, surveyCollections.id),
+                ),
+                answered: db.$count(
+                    surveyResponses,
+                    eq(surveyResponses.surveyId, surveyCollections.id),
+                ),
+            })
+            .from(projects)
+            .leftJoin(
+                savedTeamProjects,
+                eq(savedTeamProjects.projectId, projects.id),
+            )
+            .leftJoin(
+                surveyCollections,
+                and(
+                    eq(surveyCollections.projectId, projects.id),
+                    eq(
+                        surveyCollections.id,
+                        sql<number>`json_extract(${projects.surveySettings}, '$.activeSurveyId')`,
+                    ),
+                ),
+            )
+            .where(access ? projectFilter(access) : undefined)
+            .orderBy(desc(projects.createdAt)),
         db
             .select({
                 projectId: students.projectId,
@@ -25,19 +85,22 @@ export async function loadDashboard(db: AppDatabase, access?: TeacherAccess) {
             })
             .from(students)
             .where(
-                access && !isMaster(access)
-                    ? inArray(students.projectId, [...access.projectIds])
+                projectIds
+                    ? inArray(students.projectId, projectIds)
                     : undefined,
             )
             .groupBy(students.projectId),
     ]);
     const byProject = new Map(counts.map((count) => [count.projectId, count]));
-    return projects.map((project) => {
+    return cards.map(({ survey, audience, answered, ...project }) => {
         const count = byProject.get(project.id);
         const totalStudents = count?.total ?? 0;
         const completedStudents = count?.completed ?? 0;
         return {
             ...project,
+            active: survey
+                ? { survey, total: audience, completed: answered }
+                : undefined,
             totalStudents,
             completedStudents,
             percentage: totalStudents

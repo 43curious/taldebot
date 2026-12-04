@@ -9,7 +9,10 @@ import {
     surveyCollections,
     surveyParticipants,
     surveyResponses,
+    confirmedAssignments,
+    teams,
 } from '../../../db/schema';
+import { eq } from 'drizzle-orm';
 import { loadDashboard, loadSurveyProgress, teamMembers } from '../projectData';
 import { testDatabase } from './testDatabase';
 
@@ -96,6 +99,56 @@ it('counts each active survey audience and its answers independently, including 
         expect(progress.get(surveys[1].id)).toMatchObject({
             total: 1,
             completed: 0,
+        });
+
+        const [project] = await f.db
+            .insert(projects)
+            .values({
+                name: 'Film',
+                projectType: 'balanced',
+                surveySettings: { activeSurveyId: surveys[0].id },
+            })
+            .returning();
+        await f.db
+            .update(surveyCollections)
+            .set({
+                projectId: project.id,
+                originProjectId: project.id,
+                kind: 'reflection',
+            })
+            .where(eq(surveyCollections.id, surveys[0].id));
+        await f.db
+            .insert(teams)
+            .values({
+                projectId: project.id,
+                teamNumber: 1,
+                memberIds: [],
+                justification: '',
+            });
+        await f.db.insert(confirmedAssignments).values({
+            projectId: project.id,
+            originProjectId: project.id,
+            projectName: project.name,
+            revision: 1,
+            algorithmVersion: 'v2',
+            allocation: [],
+            confirmedAt: '2026-11-15',
+        });
+        f.clearQueryCount();
+        const [card] = await loadDashboard(f.db);
+        expect(f.queryCount()).toBe(2);
+        expect(card).toMatchObject({
+            hasAssignment: true,
+            hasSavedTeams: true,
+            active: {
+                survey: {
+                    id: surveys[0].id,
+                    kind: 'reflection',
+                    closedAt: null,
+                },
+                total: 3,
+                completed: 2,
+            },
         });
     } finally {
         await f.close();

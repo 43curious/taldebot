@@ -2,13 +2,11 @@
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { db } from '../../lib/db';
-import { loadDashboard, loadSurveyProgress } from '../../lib/projectData';
+import { loadDashboard } from '../../lib/projectData';
 import { isMaster } from '../../lib/access';
 import { isArchivedProject } from '../../lib/projectLifecycle';
 import { activateProjectEvaluation } from '../../lib/projectQuestionnaires';
 import { positiveId, InputError } from '../../lib/input';
-import { confirmedAssignments, teams } from '../../../db/schema';
-import { inArray } from 'drizzle-orm';
 
 let phaseError = '';
 if (Astro.request.method === 'POST') {
@@ -30,33 +28,9 @@ if (Astro.request.method === 'POST') {
     }
 }
 
-const adminUser = (await Astro.session?.get<string>('adminUser')) || 'Admin';
-const allStats = await loadDashboard(db, Astro.locals.teacherAccess);
-const [assignments, activeSurveys, savedTeams] = await Promise.all([
-    db.query.confirmedAssignments.findMany({
-        where: inArray(
-            confirmedAssignments.projectId,
-            allStats.map((p) => p.id),
-        ),
-        columns: { projectId: true },
-    }),
-    loadSurveyProgress(
-        db,
-        allStats.flatMap((p) =>
-            p.surveySettings?.activeSurveyId
-                ? [p.surveySettings.activeSurveyId]
-                : [],
-        ),
-    ),
-    db
-        .selectDistinct({ projectId: teams.projectId })
-        .from(teams)
-        .where(
-            inArray(
-                teams.projectId,
-                allStats.map((p) => p.id),
-            ),
-        ),
+const [adminUser, allStats] = await Promise.all([
+    Astro.session?.get<string>('adminUser'),
+    loadDashboard(db, Astro.locals.teacherAccess),
 ]);
 const showArchived = Astro.url.searchParams.get('archived') === '1';
 const projectScope = new URLSearchParams();
@@ -71,20 +45,13 @@ const projectStats = allStats
     )
     .map((project) => {
         const evaluationOnly = Boolean(project.surveySettings?.evaluationOnly);
-        const active = activeSurveys.get(
-            project.surveySettings?.activeSurveyId ?? 0,
-        );
+        const { active } = project;
         const evaluation =
             evaluationOnly || active?.survey.kind === 'reflection';
         return {
             ...project,
-            active,
             evaluation,
             evaluationOnly,
-            hasAssignment: assignments.some((a) => a.projectId === project.id),
-            hasSavedTeams: savedTeams.some(
-                (team) => team.projectId === project.id,
-            ),
             totalStudents: active?.total ?? project.totalStudents,
             completedStudents: active?.completed ?? project.completedStudents,
             percentage: active
@@ -117,7 +84,8 @@ const feedback = new Map([
             <div>
                 <h1 id="dashboard-heading">Arbel nagusia</h1>
                 <p class="mt-2 text-sm font-medium text-slate-500">
-                    Kaixo, {adminUser}. Kudeatu zure proiektuak hemen.
+                    Kaixo, {adminUser || 'Admin'}. Kudeatu zure proiektuak
+                    hemen.
                 </p>
             </div>
             <div class="teacher-toolbar">
