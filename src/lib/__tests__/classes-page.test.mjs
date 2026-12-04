@@ -31,10 +31,10 @@ it('keeps class and dashboard actions available after a real login', async () =>
             "INSERT INTO classes(name, year, degree_id) VALUES ('4. maila', 4, 1)",
         );
         await db.execute(
-            "INSERT INTO class_members(class_id, name, email, tutor, division) VALUES (1, 'Ane', 'ane@example.com', 'Maite', 'sormena'), (1, 'Iker', NULL, NULL, 'digitala'), (2, 'Leire', NULL, NULL, NULL)",
+            "INSERT INTO class_members(class_id, name, email, tutor, division, academic_status) VALUES (1, 'Ane', 'ane@example.com', 'Maite', 'sormena', 'First-year track'), (1, 'Iker', NULL, NULL, 'digitala', NULL), (2, 'Leire', NULL, NULL, NULL, 'Second-year track')",
         );
         await db.execute(
-            "INSERT INTO class_members(class_id, name) VALUES (4, 'Miren')",
+            "INSERT INTO class_members(class_id, name, academic_status) VALUES (4, 'Miren', 'Legacy fourth-year track')",
         );
         await db.execute(
             "INSERT INTO projects (id, name, project_type, status, access_code) VALUES (1, 'Film lab', 'balanced', 'active', '1234A')",
@@ -334,6 +334,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(browse).toContain('Media');
         expect(browse).toContain('Ane');
         expect(browse).toContain('Sormena');
+        expect(browse).toMatch(/Ibilbidea:\s*First-year track/);
         expect(browse).toContain('id="scope-degree"');
         expect(browse).toContain('id="scope-class"');
         expect(browse).not.toContain('id="student-report"');
@@ -348,10 +349,11 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(edit).toContain('Klasea gehitu');
         expect(edit).toContain('Gorde aldaketak');
         expect(edit).toContain('aria-describedby="csv-help"');
+        expect(edit).toContain('href="/admin/groups?class=1"');
         expect(browse).toContain('role="search"');
         expect(browse).toContain('ane@example.com');
         expect(browse).toMatch(
-            /\/admin\/classes\?mode=edit(?:&amp;|&#38;|&)class=1#class-1/,
+            /\/admin\/classes\?mode=edit(?:&amp;|&#38;|&)degree=1(?:&amp;|&#38;|&)class=1"/,
         );
 
         const classPage = async (query) => {
@@ -379,12 +381,15 @@ it('keeps class and dashboard actions available after a real login', async () =>
         const degreeResults = await classPage('degree=2&year=2');
         expect(degreeResults).toContain('Lab class');
         expect(degreeResults).toContain('Leire');
+        expect(degreeResults).toMatch(/Ibilbidea:\s*Second-year track/);
         expect(degreeResults).not.toContain('Ane');
         const unassigned = await classPage('degree=none');
         expect(unassigned).toContain('Unassigned class');
         expect(unassigned).not.toContain('Lab class');
         const fourthYear = await classPage('degree=1&class=4');
         expect(fourthYear).toContain('Miren');
+        expect(fourthYear).not.toContain('Ibilbidea');
+        expect(fourthYear).not.toContain('Legacy fourth-year track');
         expect(fourthYear).not.toContain('ane@example.com');
         // Both public locales render the shared survey and use the same validated route.
         for (const lang of ['eu', 'en']) {

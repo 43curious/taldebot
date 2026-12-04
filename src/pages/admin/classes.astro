@@ -2,7 +2,6 @@
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import ClassWorkspaceHeader from '../../components/ClassWorkspaceHeader.astro';
-import ClassWorkspaceNav from '../../components/ClassWorkspaceNav.astro';
 import StudentAssessmentCharts from '../../components/StudentAssessmentCharts.astro';
 import { loadClassOptions, selectClassScope } from '../../lib/classSelection';
 import { studentProjectAssessments } from '../../lib/studentAssessmentHistory';
@@ -611,12 +610,6 @@ const reportUrl = (studentId: number) => {
         ) : (
             <>
                 {classScope.selectedClass && (
-                    <ClassWorkspaceNav
-                        degree={classScope.degree}
-                        classId={classScope.selectedClass.id}
-                    />
-                )}
-                {classScope.selectedClass && (
                     <form
                         method="GET"
                         class="mb-5 flex flex-wrap items-end gap-3"
@@ -1182,6 +1175,13 @@ const reportUrl = (studentId: number) => {
                                                                     </h4>
                                                                     <div class="flex flex-wrap items-center gap-4">
                                                                         <a
+                                                                            href={`/admin/groups?class=${group.id}`}
+                                                                            class="flex min-h-11 items-center text-sm text-slate-500 hover:text-teal-700"
+                                                                        >
+                                                                            Moduluko
+                                                                            taldeak
+                                                                        </a>
+                                                                        <a
                                                                             href={`/api/admin/export-roster?classId=${group.id}`}
                                                                             class="flex min-h-11 items-center text-sm text-slate-500 hover:text-teal-700"
                                                                         >
@@ -1726,20 +1726,6 @@ const reportUrl = (studentId: number) => {
                                 </span>
                             </header>
                             <div class="border-t border-slate-100">
-                                <div class="flex flex-wrap items-center justify-end gap-3 bg-slate-50/50 px-5 py-2">
-                                    <a
-                                        href={`/api/admin/export-roster?classId=${group.id}`}
-                                        class="flex min-h-11 items-center text-xs text-slate-500 hover:text-teal-700"
-                                    >
-                                        CSV deskargatu
-                                    </a>
-                                    <a
-                                        href={`/admin/classes?mode=edit&class=${group.id}#class-${group.id}`}
-                                        class="flex min-h-11 items-center text-xs font-medium text-teal-700 hover:underline"
-                                    >
-                                        Kudeatu →
-                                    </a>
-                                </div>
                                 <ul class="divide-y divide-slate-100 px-5">
                                     {group.students.map((student) => (
                                         <li
@@ -1792,12 +1778,16 @@ const reportUrl = (studentId: number) => {
                                                         Tutorea: {student.tutor}
                                                     </span>
                                                 )}
-                                                {student.academicStatus && (
-                                                    <span>
-                                                        Ibilbidea:{' '}
-                                                        {student.academicStatus}
-                                                    </span>
-                                                )}
+                                                {(group.year === 1 ||
+                                                    group.year === 2) &&
+                                                    student.academicStatus && (
+                                                        <span>
+                                                            Ibilbidea:{' '}
+                                                            {
+                                                                student.academicStatus
+                                                            }
+                                                        </span>
+                                                    )}
                                                 {student.division && (
                                                     <span>
                                                         {student.division ===
