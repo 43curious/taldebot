@@ -15,6 +15,7 @@ import {
     submitCollectionSurvey,
     addSurveyParticipants,
     closeSurvey,
+    projectSurveyTitle,
     surveyVisibility,
 } from '../surveyCollections';
 import { loadStudentProfiles } from '../studentProfiles';
@@ -160,6 +161,63 @@ async function setup() {
         definition,
     };
 }
+it('reveals only the title of a survey that the current project code can open', async () => {
+    const s = await setup();
+    const [project] = await s.db
+        .insert(schema.projects)
+        .values({
+            name: 'Film project',
+            projectType: 'balanced',
+            accessCode: '1234A',
+        })
+        .returning();
+    await expect(projectSurveyTitle(s.db, '1234A')).resolves.toBe(
+        'Film project',
+    );
+    await expect(projectSurveyTitle(s.db, '1234')).resolves.toBeUndefined();
+    await expect(projectSurveyTitle(s.db, '1234B')).resolves.toBeUndefined();
+
+    const [survey] = await s.db
+        .insert(schema.surveyCollections)
+        .values({
+            name: 'Film preparation survey',
+            versionId: s.definition.versionId,
+            classId: s.classes[0].id,
+            className: s.classes[0].name,
+            collectionYear: 1,
+            groupIds: [],
+            projectId: project.id,
+            originProjectId: project.id,
+            academicPeriod: '2026-2027',
+            createdBy: s.master.id,
+            launchedAt: '2026-12-01',
+        })
+        .returning();
+    await s.db
+        .update(schema.projects)
+        .set({ surveySettings: { activeSurveyId: survey.id } })
+        .where(eq(schema.projects.id, project.id));
+
+    f.clearQueryCount();
+    await expect(projectSurveyTitle(s.db, '1234A')).resolves.toBe(
+        'Film preparation survey',
+    );
+    expect(f.queryCount()).toBe(2);
+
+    await closeSurvey(s.db, s.access, survey.id);
+    await expect(projectSurveyTitle(s.db, '1234A')).resolves.toBeUndefined();
+    await s.db
+        .update(schema.surveyCollections)
+        .set({ closedAt: null, projectId: null })
+        .where(eq(schema.surveyCollections.id, survey.id));
+    await expect(projectSurveyTitle(s.db, '1234A')).resolves.toBeUndefined();
+    await s.db
+        .update(schema.projects)
+        .set({ surveySettings: null, status: 'archived' })
+        .where(eq(schema.projects.id, project.id));
+    await expect(projectSurveyTitle(s.db, '1234A')).resolves.toBeUndefined();
+});
+
 it('lists teacher-visible collections through the graph query without leaking revoked audience access', async () => {
     const s = await setup();
     const access = await teachingAccess(s.db, s.teacher);

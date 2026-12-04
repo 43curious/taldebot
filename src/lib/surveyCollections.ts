@@ -700,9 +700,14 @@ export async function codeSurveyAudience(
     return codeProjectSurveyAudience(store, project, surveyId);
 }
 
-export async function codeProjectSurveyAudience(
+type CodeProject = Pick<
+    typeof projects.$inferSelect,
+    'id' | 'accessCode' | 'surveySettings' | 'status' | 'archivedAt'
+>;
+
+async function requireCodeProjectSurvey<Project extends CodeProject>(
     store: DataSession,
-    project: typeof projects.$inferSelect | undefined,
+    project: Project | undefined,
     surveyId?: number,
 ) {
     if (project && !/^\d{4}[A-Z]$/.test(project.accessCode ?? ''))
@@ -728,13 +733,52 @@ export async function codeProjectSurveyAudience(
     )
         throw new InputError('Inkesta ez dago proiektu honi lotuta.', 403);
     await requireOpenSurvey(store, survey, project);
+    return { project, survey };
+}
+
+export async function projectSurveyTitle(
+    store: DataSession,
+    accessCode: string,
+) {
+    if (!/^\d{4}[A-Z]$/.test(accessCode)) return undefined;
+    const project = await store.query.projects.findFirst({
+        where: eq(projects.accessCode, accessCode),
+        columns: {
+            id: true,
+            accessCode: true,
+            name: true,
+            surveySettings: true,
+            status: true,
+            archivedAt: true,
+        },
+    });
+    if (!project || isArchivedProject(project)) return undefined;
+    if (!project.surveySettings?.activeSurveyId) return project.name;
+    try {
+        const { survey } = await requireCodeProjectSurvey(store, project);
+        return survey.name;
+    } catch (error) {
+        if (!(error instanceof InputError)) throw error;
+    }
+}
+
+export async function codeProjectSurveyAudience(
+    store: DataSession,
+    sourceProject: typeof projects.$inferSelect | undefined,
+    surveyId?: number,
+) {
+    const { project, survey } = await requireCodeProjectSurvey(
+        store,
+        sourceProject,
+        surveyId,
+    );
     const [audience, completed] = await Promise.all([
         store.query.surveyParticipants.findMany({
-            where: eq(surveyParticipants.surveyId, activeId),
+            where: eq(surveyParticipants.surveyId, survey.id),
             orderBy: (row, { asc }) => [asc(row.studentName)],
         }),
         store.query.surveyResponses.findMany({
-            where: eq(surveyResponses.surveyId, activeId),
+            where: eq(surveyResponses.surveyId, survey.id),
             columns: { studentId: true },
         }),
     ]);
@@ -953,7 +997,7 @@ export async function submitCollectionSurvey(
 export async function requireOpenSurvey(
     store: DataSession,
     survey: typeof surveyCollections.$inferSelect,
-    sourceProject?: typeof projects.$inferSelect,
+    sourceProject?: Pick<CodeProject, 'id' | 'status' | 'archivedAt'>,
 ) {
     if (
         survey.closedAt ||

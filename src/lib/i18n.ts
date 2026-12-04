@@ -30,7 +30,7 @@ export const translations = {
         },
         // Landing page
         landing: {
-            tagline: 'Taldeak sortzen, denok bat egiteko.',
+            tagline: 'Taldeak sortzeko beste modu bat.',
             adminAccess: 'Admin Sarbidea',
             start: 'Hasi',
             codeLabel: 'Proiektuaren kodea',
