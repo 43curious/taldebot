@@ -29,7 +29,7 @@ const projects = assessments.map(({ groups, ...project }) => ({
     ),
 }));
 const request = Astro.url.searchParams;
-const inProject = request.get('view') === 'project';
+const inProject = request.get('view') !== 'history';
 const skill =
     skills.find(({ key }) => key === request.get('skill')) ??
     skills.find(({ key }) =>
@@ -83,16 +83,16 @@ const hiddenFields = Array.from(selection).filter(
         <div class="mt-2 space-y-3">
             <nav class="teacher-tabs" aria-label="Autoebaluazioaren ikuspegia">
                 <a
-                    href={viewUrl('history')}
-                    aria-current={!inProject ? 'page' : undefined}
-                >
-                    Bilakaera
-                </a>
-                <a
                     href={viewUrl('project')}
                     aria-current={inProject ? 'page' : undefined}
                 >
                     Proiektuka
+                </a>
+                <a
+                    href={viewUrl('history')}
+                    aria-current={!inProject ? 'page' : undefined}
+                >
+                    Bilakaera
                 </a>
             </nav>
             <form

@@ -619,12 +619,15 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(report).toContain(`href="/admin/students/${aneId}"`);
         expect(report).toContain('Autoebaluazioa');
         expect(report).toContain('Sormena');
-        expect(report).toContain('Film lab');
+        expect(report).toMatch(/<figcaption[^>]*>\s*Film lab/);
+        expect(report).toMatch(/<select[^>]*name="project"/);
         expect(report).toMatch(/height:\s*70%/);
+        expect(report).toMatch(/height:\s*40%/);
         expect(report.match(/<figure\b/g)).toHaveLength(1);
         expect(report).not.toContain('Konfort-zona');
         expect(report).not.toContain('Saihestuak');
         reportUrl.searchParams.set('q', 'ane');
+        reportUrl.searchParams.set('view', 'history');
         reportUrl.searchParams.set('skill', 'writing');
         const writingReport = await (
             await fetch(reportUrl, { headers: { cookie } })

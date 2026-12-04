@@ -1656,10 +1656,16 @@ const reportUrl = (studentId: number) => {
                                 </p>
                             </div>
                             <a
-                                class="teacher-button"
+                                class="teacher-button h-11 w-11 shrink-0 !p-0"
                                 href={`?${rosterParams}#report-roster`}
+                                aria-label="Itxi txostena"
                             >
-                                Itxi txostena
+                                <span
+                                    aria-hidden="true"
+                                    class="text-2xl leading-none"
+                                >
+                                    ×
+                                </span>
                             </a>
                         </header>
                         <div class="flex flex-wrap items-center gap-x-4 text-sm text-teal-700">
