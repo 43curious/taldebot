@@ -2,41 +2,25 @@
 import Layout from '../layouts/Layout.astro';
 import StudentAccess from './StudentAccess.astro';
 import CollectionSurveyPage from './CollectionSurveyPage.astro';
-import { db } from '../lib/db';
-import type { SurveyData } from '../lib/survey';
-import {
-    codeProjectSurveyAudience,
-    codeSurveyStudent,
-} from '../lib/surveyCollections';
-import { positiveId } from '../lib/input';
+import type { CodeProjectSurveyData } from '../lib/survey';
 import { studentPath, type Language } from '../lib/i18n';
 import '../styles/teacher.css';
 import '../styles/survey.css';
 interface Props {
-    project: SurveyData['project'];
+    data: CodeProjectSurveyData;
     lang: Language;
 }
-const { project, lang } = Astro.props;
+const { data, lang } = Astro.props;
+const { project, audience, context, error } = data;
 const accessCode = project.accessCode!;
-let audience: Awaited<ReturnType<typeof codeProjectSurveyAudience>> | undefined;
-let context: Awaited<ReturnType<typeof codeSurveyStudent>> | undefined;
-let error = '';
-try {
-    audience = await codeProjectSurveyAudience(db, project);
-    if (Astro.url.searchParams.has('student'))
-        context = await codeSurveyStudent(
-            db,
-            audience,
-            positiveId.parse(Astro.url.searchParams.get('student')),
-        );
-} catch (caught) {
-    error =
-        lang === 'en'
-            ? 'This survey is closed, already answered, or unavailable. Check your name or contact your teacher.'
-            : caught instanceof Error
-              ? caught.message
-              : 'Inkesta ez dago erabilgarri.';
-}
+const message =
+    error === undefined
+        ? undefined
+        : lang === 'en'
+          ? 'This survey is closed, already answered, or unavailable. Check your name or contact your teacher.'
+          : error instanceof Error
+            ? error.message
+            : 'Inkesta ez dago erabilgarri.';
 const completed = new Set(
     audience?.completed.map(({ studentId }) => studentId),
 );
@@ -75,9 +59,9 @@ const completed = new Set(
                 </p>
             </header>
             <form method="GET" class="teacher-panel space-y-5 p-5">
-                {error && (
+                {message && (
                     <p role="alert" class="text-sm text-red-700">
-                        {error}
+                        {message}
                     </p>
                 )}
                 <label class="teacher-label">
@@ -135,6 +119,6 @@ const completed = new Set(
     <StudentAccess
         lang={lang}
         title={lang === 'en' ? 'Survey' : 'Inkesta'}
-        message={error}
+        message={message}
     />
 )}

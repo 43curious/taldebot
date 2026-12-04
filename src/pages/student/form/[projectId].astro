@@ -9,6 +9,7 @@ const lang = 'eu';
 const result = await loadProjectSurvey(
     Astro.params.projectId,
     Astro.url.searchParams.get('token'),
+    Astro.url.searchParams.get('student'),
 );
 if (!result) return Astro.redirect(studentPath(lang, '/?error=not_found'));
 Astro.response.headers.set('Cache-Control', 'private, no-store');
@@ -16,7 +17,7 @@ Astro.response.headers.set('Referrer-Policy', 'no-referrer');
 ---
 
 {result.kind === 'collection' ? (
-    <CodeProjectSurvey project={result.project} lang={lang} />
+    <CodeProjectSurvey data={result.data} lang={lang} />
 ) : !result.invalid ? (
     <StudentSurvey
         {...result.data}

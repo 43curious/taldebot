@@ -1454,6 +1454,73 @@ it('keeps class and dashboard actions available after a real login', async () =>
                 })
             ).rows[0].name,
         ).toBe('Revised team');
+
+        // The current questionnaire uses its own audience without reloading legacy participants.
+        const { id: collectionProjectId } = (
+            await db.execute(
+                "INSERT INTO projects (name, project_type, status, access_code) VALUES ('Collection project', 'balanced', 'active', '4617Z') RETURNING id",
+            )
+        ).rows[0];
+        const collection = await db.execute({
+            sql: "INSERT INTO survey_collections (name, version_id, class_id, class_name, collection_year, group_ids, project_id, origin_project_id, academic_period, launched_at) VALUES ('Collection survey workflow', ?, 1, 'Media', 1, '[]', ?, ?, '2026-2027', '2026-12-01') RETURNING id",
+            args: [trialDefinition.versionId, collectionProjectId, collectionProjectId],
+        });
+        const surveyId = collection.rows[0].id;
+        await db.execute({
+            sql: "INSERT INTO survey_participants (survey_id, student_id, student_name, snapshot, added_at) VALUES (?, ?, 'Ane Collection', '{}', '2026-12-01')",
+            args: [surveyId, aneId],
+        });
+        await db.execute({
+            sql: 'UPDATE projects SET survey_settings = ? WHERE id = ?',
+            args: [JSON.stringify({ activeSurveyId: surveyId }), collectionProjectId],
+        });
+        for (const prefix of ['', '/en']) {
+            const url = `${base}${prefix}/student/form/4617Z`;
+            const picker = await fetch(url);
+            expect(await picker.text()).toContain('Ane Collection');
+            expect(picker.headers.get('server-timing')).toContain(
+                'db_queries;desc="4"',
+            );
+            const questionnaire = await fetch(`${url}?student=${aneId}`);
+            expect(questionnaire.headers.get('server-timing')).toContain(
+                'db_queries;desc="6"',
+            );
+            const html = await questionnaire.text();
+            expect(html).toContain('Ane Collection');
+            expect(html).not.toContain('id="student-form"');
+        }
+        const submitCollection = () =>
+            fetch(`${base}/api/student/submit-survey`, {
+                method: 'POST',
+                headers: { origin: base, 'content-type': 'application/json' },
+                body: JSON.stringify({
+                    accessCode: '4617Z',
+                    surveyId,
+                    studentId: aneId,
+                    consent: true,
+                    answers: { narrative_writing: 8, collaboration: {} },
+                }),
+            });
+        await db.execute({
+            sql: 'UPDATE student_records SET needs_review=1 WHERE id=?',
+            args: [aneId],
+        });
+        expect((await submitCollection()).status).toBe(403);
+        await db.execute({
+            sql: 'UPDATE student_records SET needs_review=0 WHERE id=?',
+            args: [aneId],
+        });
+        await db.execute({
+            sql: "UPDATE survey_collections SET closed_at='2026-12-02' WHERE id=?",
+            args: [surveyId],
+        });
+        expect((await submitCollection()).status).toBe(410);
+        await db.execute({
+            sql: 'UPDATE survey_collections SET closed_at=NULL WHERE id=?',
+            args: [surveyId],
+        });
+        expect((await submitCollection()).status).toBe(200);
+        expect((await submitCollection()).status).toBe(409);
     } finally {
         if (server && server.exitCode === null && server.signalCode === null) {
             server.kill();
