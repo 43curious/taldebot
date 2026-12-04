@@ -17,6 +17,7 @@ import { formationMethodLabel } from '../../../lib/formationMethods';
 import { isArchivedProject } from '../../../lib/projectLifecycle';
 import { formationInputsForProject } from '../../../lib/formation';
 import { scoredSkills } from '../../../lib/skills';
+import { generatedSurveySummary } from '../../../lib/surveyFormation';
 import { teamMembers } from '../../../lib/projectData';
 
 const pid = Number(Astro.params.projectId);
@@ -103,9 +104,14 @@ const [
                   return undefined;
               }),
 ]);
+const surveySummary = generatedSurveySummary(currentDraft);
 const members = teamMembers(participants, records);
 const cards = projectTeams.map((team) => ({
     ...team,
+    justification:
+        (team.draftId === currentDraft?.id &&
+            surveySummary?.explanations.get(team.teamNumber)) ||
+        team.justification,
     membersWithSkills: team.memberIds
         .map((id) => members.get(id))
         .filter((member): member is NonNullable<typeof member> =>
@@ -697,6 +703,24 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
             <p role="alert" class="mb-4 text-sm text-amber-700">
                 Gehitu ikasleak proiektuan taldeak sortu aurretik.
             </p>
+        )}
+        {surveySummary && surveySummary.coverage.length > 0 && (
+            <details class="mb-5 print:hidden">
+                <summary class="cursor-pointer text-sm text-slate-600">
+                    Taldeen gaitasun-estaldura
+                </summary>
+                <p class="mt-2 text-xs text-slate-500">
+                    Gutxienez kide batek 8–10 adierazi duen taldeak, gordetako
+                    autoebaluazioen arabera.
+                </p>
+                <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
+                    {surveySummary.coverage.map(({ label, count }) => (
+                        <li>
+                            {label} · {count}/{cards.length} taldetan
+                        </li>
+                    ))}
+                </ul>
+            </details>
         )}
         <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3 print:grid-cols-2">
             {cards.map((team) => (

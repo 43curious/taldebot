@@ -36,6 +36,7 @@ import { migrateDatabase } from '../../../scripts/migrations';
 import { updateStudentLocation } from '../studentLocations';
 import { setProjectCollectionContext } from '../../../scripts/project-context';
 import { knowledgeSourceLabel } from '../knowledgeContext';
+import { surveyAllocationSummary } from '../surveyFormation';
 import { teacherSurveyContext, submitTeacherSurvey } from '../teacherSurvey';
 import type { TeacherSurveyTarget } from '../teacherSurveyTarget';
 let fixture: Awaited<ReturnType<typeof testDatabase>>;
@@ -192,7 +193,7 @@ beforeEach(async () => {
 afterEach(async () => {
     await fixture.close();
 });
-async function setup() {
+async function setup(names = ['Ane', 'Iker', 'Leire', 'Miren']) {
     const { db } = fixture;
     const [master, teacher, other] = await db
         .insert(schema.users)
@@ -219,7 +220,7 @@ async function setup() {
     ]);
     const access = await teachingAccess(db, master);
     const people = [];
-    for (const name of ['Ane', 'Iker', 'Leire', 'Miren']) {
+    for (const name of names) {
         const person = await resolveStudent(
             db,
             { name, email: `${name.toLowerCase()}@example.com` },
@@ -678,10 +679,49 @@ it('keeps drafts out of history, confirms immutable inputs, and counts pairs onc
     ).toEqual([]);
     expect(adopted.inputSnapshot?.historyMode).toBe('familiar');
 });
+it('swaps survey teams to resolve avoid requests without changing team sizes or including absences', async () => {
+    const s = await setup(['A', 'B', 'C', 'D', 'E', 'F', 'Absent']);
+    const [a, b, c, d, e, f, absent] = s.people.map((person) => person.id);
+    await s.db
+        .update(schema.students)
+        .set({ isExcluded: true })
+        .where(eq(schema.students.studentRecordId, absent));
+    for (const studentId of [a, b])
+        await saveKnowledge(s.db, {
+            studentId,
+            preferences: { comfort: [], preferWith: [], preferAvoid: [c, d] },
+            source: 'independent-update',
+            scope: 'project',
+            academicPeriod: s.project.academicPeriod!,
+            projectId: s.project.id,
+        });
+    const draft = await generateDraft(s.db, s.access, s.project.id, 'v2');
+    const memberIds = draft.allocation.map((team) => team.studentIds);
+    expect(memberIds.map((team) => team.length)).toEqual([3, 3]);
+    expect(memberIds.flat().sort((x, y) => x - y)).toEqual([a, b, c, d, e, f]);
+    expect(memberIds).toContainEqual(expect.arrayContaining([a, b]));
+    expect(memberIds).toContainEqual(expect.arrayContaining([c, d]));
+    expect(draft.allocation.map((team) => team.justification).join()).not.toContain(
+        'Bete gabeko',
+    );
+});
+
 it('enforces overdue mandatory restrictions during generation, edits and confirmation without overwriting a valid draft', async () => {
     const s = await setup();
+    const values = emptyAssessment();
+    values.skillsTechnical.sound = 9;
+    const soundStudent = s.people[0];
+    await saveKnowledge(s.db, {
+        studentId: soundStudent.id,
+        assessment: values,
+        source: 'independent-update',
+        scope: 'period',
+        academicPeriod: s.project.academicPeriod!,
+    });
     const draft = await generateDraft(s.db, s.access, s.project.id, 'v2');
-    const pair = draft.allocation[0].studentIds;
+    const pair = draft.allocation.find((team) =>
+        team.studentIds.includes(soundStudent.id),
+    )!.studentIds;
     await s.db.insert(schema.pairingRestrictions).values({
         student1Id: pair[0],
         student2Id: pair[1],
@@ -704,6 +744,33 @@ it('enforces overdue mandatory restrictions during generation, edits and confirm
             pair.every((id) => team.studentIds.includes(id)),
         ),
     ).toBe(false);
+    for (const team of valid.allocation) {
+        const includesSoundStudent = team.studentIds.includes(soundStudent.id);
+        expect(
+            team.justification.includes(`${soundStudent.name} — Soinua (9/10)`),
+        ).toBe(includesSoundStudent);
+    }
+    // Reviewing a saved draft still uses the original skill values after new input arrives.
+    const updated = emptyAssessment();
+    updated.skillsTechnical.sound = 2;
+    await saveKnowledge(s.db, {
+        studentId: soundStudent.id,
+        assessment: updated,
+        source: 'independent-update',
+        scope: 'period',
+        academicPeriod: s.project.academicPeriod!,
+    });
+    const reloaded = await s.db.query.teamDrafts.findFirst({
+        where: eq(schema.teamDrafts.id, valid.id),
+    });
+    const summary = surveyAllocationSummary(
+        reloaded!.allocation,
+        reloaded!.inputSnapshot!,
+    );
+    expect(summary.coverage).toEqual([{ label: 'Soinua', count: 1 }]);
+    expect([...summary.explanations.values()]).toEqual(
+        valid.allocation.map((team) => team.justification),
+    );
     await expect(
         generateDraft(s.db, s.access, s.project.id, 'v2', { numTeams: 1 }),
     ).rejects.toThrow();

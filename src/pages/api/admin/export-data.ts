@@ -6,6 +6,7 @@ import {
     projects,
     students,
     responses,
+    teamDrafts,
     teams,
     confirmedAssignments,
 } from '../../../../db/schema';
@@ -13,6 +14,7 @@ import { eq, and } from 'drizzle-orm';
 import { scoredSkills } from '../../../lib/skills';
 import * as XLSX from 'xlsx';
 import { entryLabel } from '../../../lib/entryProvenance';
+import { generatedSurveySummary } from '../../../lib/surveyFormation';
 
 export const GET: APIRoute = async ({ request }) => {
     const url = new URL(request.url);
@@ -44,11 +46,22 @@ export const GET: APIRoute = async ({ request }) => {
             ),
             orderBy: (teams, { asc }) => [asc(teams.teamNumber)],
         });
-
-        const adopted = await db.query.confirmedAssignments.findFirst({
-            where: eq(confirmedAssignments.projectId, projectId),
-            orderBy: (row, { desc }) => [desc(row.revision)],
-        });
+        const draftId = allTeams[0]?.draftId;
+        const [draft, adopted] = await Promise.all([
+            draftId
+                ? db.query.teamDrafts.findFirst({
+                      where: and(
+                          eq(teamDrafts.id, draftId),
+                          eq(teamDrafts.projectId, projectId),
+                      ),
+                  })
+                : undefined,
+            db.query.confirmedAssignments.findFirst({
+                where: eq(confirmedAssignments.projectId, projectId),
+                orderBy: (row, { desc }) => [desc(row.revision)],
+            }),
+        ]);
+        const summary = generatedSurveySummary(draft);
         const assignmentStatus =
             adopted &&
             allTeams.length &&
@@ -81,10 +94,13 @@ export const GET: APIRoute = async ({ request }) => {
                     allSkills.reduce((a, b) => a + b, 0) / allSkills.length;
             }
 
-            // Algorithm justification for this specific student
-            // We search for the student's name in the team justification block
             let personalJustification = 'Datirik gabe (inkesta ez du bete)';
-            if (team && team.justification) {
+            if (team && summary && team.draftId === draftId) {
+                personalJustification =
+                    summary.memberExplanations.get(student.id) ??
+                    'Talde honetan esleitua (arrazoi zehatzik gabe)';
+            } else if (team && team.justification) {
+                // Older teams without a saved input snapshot only have the original text.
                 const lines = team.justification.split('\n');
                 const studentLine = lines.find((l) =>
                     l.startsWith(`${student.name} assigned:`),
@@ -145,14 +161,14 @@ export const GET: APIRoute = async ({ request }) => {
                 .map((id) => studentMap.get(id))
                 .join(', ');
 
-            // The justification contains:
-            // 1. Team summary (averages)
-            // 2. Individual assignment reasons
             return {
                 Egoera: assignmentStatus,
                 Taldea: t.teamNumber,
                 Kideak: memberNames,
-                'Algoritmoaren Azalpena': t.justification,
+                'Algoritmoaren Azalpena':
+                    (t.draftId === draftId &&
+                        summary?.explanations.get(t.teamNumber)) ||
+                    t.justification,
             };
         });
 

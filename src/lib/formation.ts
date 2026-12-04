@@ -28,6 +28,10 @@ import { applyRestrictions, validateAllocation } from './allocationRules';
 export { applyRestrictions, validateAllocation } from './allocationRules';
 import { locationAllocation } from './locationFormation';
 import { skillScale, type Skills } from './skills';
+import {
+    improveSurveyAllocation,
+    surveyAllocationSummary,
+} from './surveyFormation';
 import type {
     AssessmentValues,
     Allocation,
@@ -440,22 +444,28 @@ export async function generateDraft(
     const proposal = generated.map((team) => ({
         teamNumber: team.teamNumber,
         studentIds: team.memberIds,
-        justification:
-            team.justification +
-            '\nAlgoritmoak erantzun ezezagunetan 5eko balioa erabiltzen du; ez da ikaslearen autoebaluazioan edo historian gordetzen.',
+        justification: '',
     }));
-    const allocation = applyRestrictions(proposal, snapshot.restrictions);
+    const repaired = applyRestrictions(proposal, snapshot.restrictions);
+    const allocation =
+        version === 'v2' ? improveSurveyAllocation(repaired, snapshot) : repaired;
+    if (version === 'v2')
+        snapshot.configuration.policyVersion = 'survey-swaps-v1';
     validateAllocation(
         allocation,
         active.map((input) => input.studentId),
         snapshot.restrictions,
     );
+    const { explanations } = surveyAllocationSummary(allocation, snapshot);
     return persistDraft(
         db,
         access,
         projectId,
         version,
-        allocation,
+        allocation.map((team) => ({
+            ...team,
+            justification: explanations.get(team.teamNumber)!,
+        })),
         snapshot,
         'generated',
         numTeams,
