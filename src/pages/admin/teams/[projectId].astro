@@ -10,13 +10,15 @@ import {
     teamDrafts,
     confirmedAssignments,
 } from '../../../../db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import TeamCard from '../../../components/TeamCard.astro';
 
 import { formationMethodLabel } from '../../../lib/formationMethods';
 import { isArchivedProject } from '../../../lib/projectLifecycle';
-import { formationInputsForProject } from '../../../lib/formation';
-import { scoredSkills } from '../../../lib/skills';
+import {
+    formationInputsForProject,
+    formationRosterForProject,
+} from '../../../lib/formation';
 import { generatedSurveySummary } from '../../../lib/surveyFormation';
 import { teamMembers } from '../../../lib/projectData';
 
@@ -62,25 +64,70 @@ const participantsPromise = db.query.students
     })
     .execute();
 const archived = isArchivedProject(project);
+const showSurveyInputs = Astro.url.searchParams.get('inputs') === '1';
+const surveyInputsUrl = new URL(Astro.url);
+surveyInputsUrl.searchParams.set('inputs', '1');
+surveyInputsUrl.hash = 'formation-inputs';
 let inputError = '';
+const draftPromise = projectTeamsPromise.then((rows) =>
+    rows[0]?.draftId
+        ? db.query.teamDrafts.findFirst({
+              where: eq(teamDrafts.id, rows[0].draftId),
+              columns: {
+                  id: true,
+                  source: true,
+                  inputSnapshot: true,
+                  allocation: true,
+              },
+          })
+        : undefined,
+);
+const savedAssessmentsPromise = draftPromise.then(
+    (draft) =>
+        new Map(
+            draft?.inputSnapshot?.inputs.map((input) => [
+                input.participantId,
+                input.assessment,
+            ]),
+        ),
+);
+const legacyResponsesPromise = Promise.all([
+    projectTeamsPromise,
+    savedAssessmentsPromise,
+]).then(([projectTeams, savedAssessments]) => {
+    const missingIds = [
+        ...new Set(projectTeams.flatMap((team) => team.memberIds)),
+    ].filter((id) => !savedAssessments.has(id));
+    return missingIds.length
+        ? db.query.responses.findMany({
+              where: and(
+                  eq(responses.projectId, pid),
+                  inArray(responses.studentId, missingIds),
+              ),
+              columns: {
+                  studentId: true,
+                  skillsNarrative: true,
+                  skillsTechnical: true,
+                  skillsManagement: true,
+                  skillsSoft: true,
+              },
+          })
+        : [];
+});
 const [
     projectTeams,
     participants,
     records,
+    savedAssessments,
     currentDraft,
     confirmed,
     inputState,
 ] = await Promise.all([
     projectTeamsPromise,
     participantsPromise,
-    db.query.responses.findMany({ where: eq(responses.projectId, pid) }),
-    projectTeamsPromise.then((rows) =>
-        rows[0]?.draftId
-            ? db.query.teamDrafts.findFirst({
-                  where: eq(teamDrafts.id, rows[0].draftId),
-              })
-            : undefined,
-    ),
+    legacyResponsesPromise,
+    savedAssessmentsPromise,
+    draftPromise,
     db.query.confirmedAssignments.findFirst({
         where: eq(confirmedAssignments.projectId, pid),
         orderBy: (row, { desc }) => [desc(row.revision)],
@@ -88,14 +135,24 @@ const [
     archived
         ? undefined
         : participantsPromise
-              .then((participants) =>
-                  formationInputsForProject(
+              .then(async (participants) => {
+                  const access = Astro.locals.teacherAccess;
+                  if (showSurveyInputs) {
+                      const { snapshot } = await formationInputsForProject(
+                          db,
+                          access,
+                          project,
+                          participants,
+                      );
+                      return snapshot;
+                  }
+                  return formationRosterForProject(
                       db,
-                      Astro.locals.teacherAccess,
+                      access,
                       project,
                       participants,
-                  ),
-              )
+                  );
+              })
               .catch((error) => {
                   inputError =
                       error instanceof Error
@@ -105,7 +162,7 @@ const [
               }),
 ]);
 const surveySummary = generatedSurveySummary(currentDraft);
-const members = teamMembers(participants, records);
+const members = teamMembers(participants, records, savedAssessments);
 const cards = projectTeams.map((team) => ({
     ...team,
     justification:
@@ -120,31 +177,22 @@ const cards = projectTeams.map((team) => ({
         .sort((a, b) => a.id - b.id),
 }));
 const currentDraftId = projectTeams[0]?.draftId ?? null;
-const snapshot = inputState?.snapshot;
-const inputs = snapshot?.inputs.filter((input) => !input.excluded) ?? [];
-const snapshotMembers = new Map(
-    currentDraft?.inputSnapshot?.inputs.map((input) => [
-        input.participantId,
-        input,
-    ]) ?? [],
+const inputs = inputState?.inputs.filter((input) => !input.excluded) ?? [];
+const surveyInputs =
+    inputState && 'capturedAt' in inputState
+        ? inputState.inputs.filter((input) => !input.excluded)
+        : undefined;
+const rosterNames = new Map(
+    inputs.map((input) => [input.studentId, input.name]),
 );
-for (const member of members.values()) {
-    const input = snapshotMembers.get(member.id);
-    if (input)
-        member.topSkills = scoredSkills(input.assessment)
-            .filter(
-                (skill) =>
-                    skill.category !== 'skillsSoft' && skill.val !== undefined,
-            )
-            .sort((a, b) => (b.val ?? 0) - (a.val ?? 0))
-            .slice(0, 3);
-}
 const adopted = Boolean(
     confirmed && currentDraft && confirmed.draftId === currentDraft.id,
 );
 const mandatoryPairs =
-    snapshot?.restrictions.map((rule) => [rule.student1Id, rule.student2Id]) ??
-    [];
+    inputState?.restrictions.map((rule) => [
+        rule.student1Id,
+        rule.student2Id,
+    ]) ?? [];
 const generateUrl = `/api/admin/generate-teams?projectId=${pid}&version=${selectedVersion}`;
 const recordedTowns =
     currentDraft?.inputSnapshot?.method === 'location'
@@ -340,7 +388,7 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
                 {inputError}
             </p>
         )}
-        {!archived && snapshot && (
+        {!archived && inputState && (
             <section
                 class="teacher-panel mb-5 p-4 print:hidden"
                 aria-labelledby="formation-heading"
@@ -350,9 +398,9 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
                 </h2>
                 <p class="mt-2 text-xs text-slate-500">
                     {inputs.length} ikasle aktibo ·{' '}
-                    {snapshot.inputs.filter((input) => input.excluded).length}{' '}
-                    kanpoan · {mandatoryPairs.length} derrigorrezko murrizketa.
-                    Ausaz edo eskuz osatzeko ez da inkestarik behar.
+                    {inputState.inputs.length - inputs.length} kanpoan ·{' '}
+                    {mandatoryPairs.length} derrigorrezko murrizketa. Ausaz edo
+                    eskuz osatzeko ez da inkestarik behar.
                 </p>
                 <form
                     id="formation-form"
@@ -515,7 +563,11 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
             </section>
         )}
         {!archived && (
-            <details class="teacher-panel mb-5 print:hidden">
+            <details
+                id="formation-inputs"
+                class="teacher-panel mb-5 print:hidden"
+                open={showSurveyInputs}
+            >
                 <summary class="cursor-pointer p-4 text-sm text-slate-600">
                     Sarrerak eta derrigorrezko murrizketak berrikusi
                 </summary>
@@ -527,54 +579,58 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
                         eskatu. Aurreko historia berretsitako esleipenetatik
                         dator.
                     </p>
-                    <ul class="my-4 divide-y divide-slate-100">
-                        {inputs.map((input) => (
-                            <li class="flex flex-wrap justify-between gap-2 py-2 text-xs">
-                                <span class="font-medium text-slate-700">
-                                    {input.name}
-                                </span>
-                                <span class="text-slate-500">
-                                    {input.assessmentDate
-                                        ? new Date(
-                                              input.assessmentDate,
-                                          ).toLocaleDateString('eu-ES')
-                                        : 'Autoebaluazio-data ezezaguna'}{' '}
-                                    ·{' '}
-                                    {input.assessmentSource ||
-                                        'Erantzunik gabe'}{' '}
-                                    ·{' '}
-                                    {input.needsReview
-                                        ? 'Berrikuspena eskatu'
-                                        : 'Testuinguru honetan berretsita'}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
+                    {surveyInputs ? (
+                        <ul class="my-4 divide-y divide-slate-100">
+                            {surveyInputs.map((input) => (
+                                <li class="flex flex-wrap justify-between gap-2 py-2 text-xs">
+                                    <span class="font-medium text-slate-700">
+                                        {input.name}
+                                    </span>
+                                    <span class="text-slate-500">
+                                        {input.assessmentDate
+                                            ? new Date(
+                                                  input.assessmentDate,
+                                              ).toLocaleDateString('eu-ES')
+                                            : 'Autoebaluazio-data ezezaguna'}{' '}
+                                        ·{' '}
+                                        {input.assessmentSource ||
+                                            'Erantzunik gabe'}{' '}
+                                        ·{' '}
+                                        {input.needsReview
+                                            ? 'Berrikuspena eskatu'
+                                            : 'Testuinguru honetan berretsita'}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        !showSurveyInputs && (
+                            <a
+                                class="teacher-button my-4"
+                                href={
+                                    surveyInputsUrl.pathname +
+                                    surveyInputsUrl.search +
+                                    surveyInputsUrl.hash
+                                }
+                            >
+                                Ikusi uneko autoebaluazioak eta hobespenen
+                                egoera
+                            </a>
+                        )
+                    )}
                     <p class="mb-4 text-xs text-red-700">
                         {mandatoryPairs.length} derrigorrezko murrizketa.
                         Berrikuspen-data igarotzeak ez ditu kentzen.
                     </p>
                     <ul class="mb-4 space-y-2">
-                        {snapshot?.restrictions.map((rule) => (
+                        {inputState?.restrictions.map((rule) => (
                             <li class="text-xs text-red-700">
                                 <a href={`/admin/students/${rule.student1Id}`}>
-                                    {
-                                        snapshot.inputs.find(
-                                            (input) =>
-                                                input.studentId ===
-                                                rule.student1Id,
-                                        )?.name
-                                    }
+                                    {rosterNames.get(rule.student1Id)}
                                 </a>{' '}
                                 ·{' '}
                                 <a href={`/admin/students/${rule.student2Id}`}>
-                                    {
-                                        snapshot.inputs.find(
-                                            (input) =>
-                                                input.studentId ===
-                                                rule.student2Id,
-                                        )?.name
-                                    }
+                                    {rosterNames.get(rule.student2Id)}
                                 </a>{' '}
                                 · Derrigorrez bereizi · Berrikuspena:{' '}
                                 {rule.reviewAt}

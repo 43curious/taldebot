@@ -158,16 +158,39 @@ function assessmentValues(
     return values;
 }
 
+export function loadFormationPeople(
+    db: DataSession,
+    access: TeacherAccess,
+    studentIds: number[],
+) {
+    for (const id of studentIds) requireStudent(access, id);
+    if (!studentIds.length) return [];
+    return db.query.studentRecords.findMany({
+        where: inArray(studentRecords.id, studentIds),
+        columns: {
+            id: true,
+            needsReview: true,
+            termTimeTown: true,
+            termTimeTownSource: true,
+            termTimeTownUpdatedAt: true,
+        },
+    });
+}
+
 // Formation uses the same dated knowledge selection as reports without loading report history.
 export async function loadFormationProfiles(
     db: DataSession,
     access: TeacherAccess,
     studentIds: number[],
-    context: { projectId: number; academicPeriod: string },
+    context: {
+        projectId: number;
+        academicPeriod: string;
+        includePreferences?: boolean;
+    },
 ) {
     requireProject(access, context.projectId);
-    for (const id of studentIds) requireStudent(access, id);
     if (!studentIds.length) return new Map<number, never>();
+    const includePreferences = context.includePreferences !== false;
     const scope = and(
         inArray(preferenceSubmissions.studentId, studentIds),
         eq(preferenceSubmissions.complete, true),
@@ -190,16 +213,7 @@ export async function loadFormationProfiles(
         ),
     );
     const [people, assessmentRows, submissions, choices] = await Promise.all([
-        db.query.studentRecords.findMany({
-            where: inArray(studentRecords.id, studentIds),
-            columns: {
-                id: true,
-                needsReview: true,
-                termTimeTown: true,
-                termTimeTownSource: true,
-                termTimeTownUpdatedAt: true,
-            },
-        }),
+        loadFormationPeople(db, access, studentIds),
         db.query.assessments.findMany({
             columns: { rawLegacyData: false },
             where: and(
@@ -210,23 +224,31 @@ export async function loadFormationProfiles(
                 ),
             ),
         }),
-        db.query.preferenceSubmissions.findMany({
-            columns: { rawLegacyData: false },
-            where: scope,
-        }),
-        db.query.preferenceChoices.findMany({
-            columns: { kind: true, targetStudentId: true, submissionId: true },
-            where: and(
-                inArray(preferenceChoices.targetStudentId, studentIds),
-                inArray(
-                    preferenceChoices.submissionId,
-                    db
-                        .select({ id: preferenceSubmissions.id })
-                        .from(preferenceSubmissions)
-                        .where(scope),
-                ),
-            ),
-        }),
+        includePreferences
+            ? db.query.preferenceSubmissions.findMany({
+                  columns: { rawLegacyData: false },
+                  where: scope,
+              })
+            : [],
+        includePreferences
+            ? db.query.preferenceChoices.findMany({
+                  columns: {
+                      kind: true,
+                      targetStudentId: true,
+                      submissionId: true,
+                  },
+                  where: and(
+                      inArray(preferenceChoices.targetStudentId, studentIds),
+                      inArray(
+                          preferenceChoices.submissionId,
+                          db
+                              .select({ id: preferenceSubmissions.id })
+                              .from(preferenceSubmissions)
+                              .where(scope),
+                      ),
+                  ),
+              })
+            : [],
     ]);
     const assessmentsByStudent = groupBy(
         assessmentRows,
@@ -269,14 +291,17 @@ export async function loadFormationProfiles(
                         preferWith: targets('preferWith'),
                         preferAvoid: targets('preferAvoid'),
                     },
-                    needsReview: kinds.some((kind) => {
-                        const source = preferenceCoverage[kind];
-                        return (
-                            !source ||
-                            source.academicPeriod !== context.academicPeriod ||
-                            source.scope !== 'project'
-                        );
-                    }),
+                    needsReview:
+                        includePreferences &&
+                        kinds.some((kind) => {
+                            const source = preferenceCoverage[kind];
+                            return (
+                                !source ||
+                                source.academicPeriod !==
+                                    context.academicPeriod ||
+                                source.scope !== 'project'
+                            );
+                        }),
                 },
             ] as const;
         }),

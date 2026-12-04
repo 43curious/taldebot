@@ -9,6 +9,7 @@ import {
 import type { AppDatabase } from './db';
 import { isMaster, projectFilter, type TeacherAccess } from './access';
 import { scoredSkills } from './skills';
+import type { AssessmentValues } from './trackingTypes';
 
 export async function loadDashboard(db: AppDatabase, access?: TeacherAccess) {
     const [projects, counts] = await Promise.all([
@@ -107,8 +108,10 @@ export async function loadSurveyProgress(db: AppDatabase, ids: number[]) {
 }
 
 // Preserve the first matching row used by the former .find() lookups.
-export function indexResponses(records: (typeof responses.$inferSelect)[]) {
-    const index = new Map<number | null, typeof responses.$inferSelect>();
+export function indexResponses<
+    Row extends Pick<typeof responses.$inferSelect, 'studentId'>,
+>(records: Row[]) {
+    const index = new Map<number | null, Row>();
     for (const response of records) {
         if (!index.has(response.studentId))
             index.set(response.studentId, response);
@@ -118,12 +121,18 @@ export function indexResponses(records: (typeof responses.$inferSelect)[]) {
 
 export function teamMembers(
     participants: (typeof students.$inferSelect)[],
-    records: (typeof responses.$inferSelect)[],
+    records: Pick<
+        typeof responses.$inferSelect,
+        'studentId' | keyof AssessmentValues
+    >[],
+    savedAssessments = new Map<number, AssessmentValues>(),
 ) {
     const responsesByStudent = indexResponses(records);
     return new Map(
         participants.map((student) => {
-            const response = responsesByStudent.get(student.id);
+            const response =
+                savedAssessments.get(student.id) ??
+                responsesByStudent.get(student.id);
             const topSkills = response
                 ? scoredSkills(response)
                       .filter(

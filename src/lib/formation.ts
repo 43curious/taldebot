@@ -1,5 +1,5 @@
 import { isArchivedProject } from './projectLifecycle';
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import {
     projects,
     students,
@@ -18,7 +18,7 @@ import {
 } from './access';
 import { knowledgeSourceLabel } from './knowledgeContext';
 import { InputError } from './input';
-import { loadFormationProfiles } from './studentProfiles';
+import { loadFormationPeople, loadFormationProfiles } from './studentProfiles';
 import type { DataSession } from './studentIdentity';
 import { academicPeriod } from './studentIdentity';
 import { createTeams, type StudentData } from './teamMatcher';
@@ -35,6 +35,7 @@ import {
 import type {
     AssessmentValues,
     Allocation,
+    FormationMethod,
     FormationSnapshot,
     HistoryMode,
 } from './trackingTypes';
@@ -76,26 +77,28 @@ export async function confirmedPairHistory(
     selectedIds: number[],
     excludingProjectId?: number,
 ) {
+    if (!selectedIds.length) return [];
     const selected = new Set(selectedIds);
     const assignments = await db.query.confirmedAssignments.findMany({
-        where: inArray(
-            confirmedAssignments.id,
-            db
-                .select({ id: assignmentMembers.assignmentId })
-                .from(assignmentMembers)
-                .where(inArray(assignmentMembers.studentId, selectedIds)),
+        columns: { allocation: true, originProjectId: true },
+        where: and(
+            excludingProjectId === undefined
+                ? undefined
+                : ne(confirmedAssignments.originProjectId, excludingProjectId),
+            inArray(
+                confirmedAssignments.id,
+                db
+                    .select({ id: assignmentMembers.assignmentId })
+                    .from(assignmentMembers)
+                    .where(inArray(assignmentMembers.studentId, selectedIds)),
+            ),
         ),
     });
     const byPair = new Map<
         string,
-        { student1Id: number; student2Id: number; projects: Set<string> }
+        { student1Id: number; student2Id: number; projects: Set<number> }
     >();
     for (const assignment of assignments) {
-        if (
-            excludingProjectId !== undefined &&
-            assignment.originProjectId === excludingProjectId
-        )
-            continue;
         for (const team of assignment.allocation) {
             const ids = team.studentIds.filter((id) => selected.has(id));
             for (let i = 0; i < ids.length; i++)
@@ -106,7 +109,7 @@ export async function confirmedPairHistory(
                         student2Id: Math.max(ids[i], ids[j]),
                         projects: new Set(),
                     };
-                    row.projects.add(`project:${assignment.originProjectId}`);
+                    row.projects.add(assignment.originProjectId);
                     byPair.set(key, row);
                 }
         }
@@ -122,7 +125,7 @@ export async function formationInputs(
     db: DataSession,
     access: TeacherAccess,
     projectId: number,
-    historyMode?: HistoryMode,
+    options: { historyMode?: HistoryMode; method?: FormationMethod } = {},
 ) {
     requireProject(access, projectId);
     const [project, participants] = await Promise.all([
@@ -137,16 +140,14 @@ export async function formationInputs(
         access,
         project,
         participants,
-        historyMode,
+        options,
     );
 }
 
-export async function formationInputsForProject(
-    db: DataSession,
+function formationScope(
     access: TeacherAccess,
     project: typeof projects.$inferSelect,
     participants: (typeof students.$inferSelect)[],
-    historyMode?: HistoryMode,
 ) {
     const projectId = project.id;
     requireProject(access, projectId);
@@ -176,53 +177,125 @@ export async function formationInputsForProject(
         .filter((row) => !row.isExcluded)
         .map((row) => row.studentRecordId!);
     const period = project.academicPeriod || academicPeriod();
+    return { ids, activeIds, period };
+}
+
+function formationRestrictions(
+    db: DataSession,
+    projectId: number,
+    period: string,
+    activeIds: number[],
+) {
+    if (!activeIds.length) return [];
+    return db.query.pairingRestrictions.findMany({
+        columns: {
+            id: true,
+            student1Id: true,
+            student2Id: true,
+            reviewAt: true,
+        },
+        where: and(
+            isNull(pairingRestrictions.withdrawnAt),
+            inArray(pairingRestrictions.student1Id, activeIds),
+            inArray(pairingRestrictions.student2Id, activeIds),
+            or(
+                and(
+                    eq(pairingRestrictions.scope, 'project'),
+                    eq(pairingRestrictions.projectId, projectId),
+                ),
+                and(
+                    eq(pairingRestrictions.scope, 'period'),
+                    eq(pairingRestrictions.academicPeriod, period),
+                ),
+            ),
+        ),
+    });
+}
+
+type FormationPerson = Awaited<ReturnType<typeof loadFormationPeople>>[number];
+
+function formationRosterInputs(
+    participants: (typeof students.$inferSelect)[],
+    personFor: (id: number) => FormationPerson | undefined,
+) {
+    return participants.map((participant) => {
+        const person = personFor(participant.studentRecordId!);
+        const excluded = Boolean(participant.isExcluded);
+        if (!person || (!excluded && person.needsReview))
+            throw new InputError(
+                'Ebatzi identitateen berrikuspena taldeak sortu aurretik.',
+                409,
+            );
+        return {
+            studentId: person.id,
+            participantId: participant.id,
+            name: participant.name,
+            excluded,
+            location: {
+                town: person.termTimeTown,
+                source: person.termTimeTownSource,
+                updatedAt: person.termTimeTownUpdatedAt,
+            },
+        };
+    });
+}
+
+export async function formationRosterForProject(
+    db: DataSession,
+    access: TeacherAccess,
+    project: typeof projects.$inferSelect,
+    participants: (typeof students.$inferSelect)[],
+) {
+    const { ids, activeIds, period } = formationScope(
+        access,
+        project,
+        participants,
+    );
+    const [people, restrictions] = await Promise.all([
+        loadFormationPeople(db, access, ids),
+        formationRestrictions(db, project.id, period, activeIds),
+    ]);
+    const peopleById = new Map(people.map((person) => [person.id, person]));
+    return {
+        inputs: formationRosterInputs(participants, (id) => peopleById.get(id)),
+        restrictions,
+    };
+}
+
+export async function formationInputsForProject(
+    db: DataSession,
+    access: TeacherAccess,
+    project: typeof projects.$inferSelect,
+    participants: (typeof students.$inferSelect)[],
+    options: { historyMode?: HistoryMode; method?: FormationMethod } = {},
+) {
+    const projectId = project.id;
+    const { ids, activeIds, period } = formationScope(
+        access,
+        project,
+        participants,
+    );
+    const method = options.method ?? 'survey';
+    const includePreferences = method === 'survey';
     const [profiles, history, restrictions] = await Promise.all([
         loadFormationProfiles(db, access, ids, {
             projectId,
             academicPeriod: period,
+            includePreferences,
         }),
-        confirmedPairHistory(db, activeIds, projectId),
-        activeIds.length
-            ? db.query.pairingRestrictions.findMany({
-                  columns: {
-                      id: true,
-                      student1Id: true,
-                      student2Id: true,
-                      reviewAt: true,
-                  },
-                  where: and(
-                      isNull(pairingRestrictions.withdrawnAt),
-                      inArray(pairingRestrictions.student1Id, activeIds),
-                      inArray(pairingRestrictions.student2Id, activeIds),
-                      or(
-                          and(
-                              eq(pairingRestrictions.scope, 'project'),
-                              eq(pairingRestrictions.projectId, projectId),
-                          ),
-                          and(
-                              eq(pairingRestrictions.scope, 'period'),
-                              eq(pairingRestrictions.academicPeriod, period),
-                          ),
-                      ),
-                  ),
-              })
+        includePreferences
+            ? confirmedPairHistory(db, activeIds, projectId)
             : [],
+        formationRestrictions(db, projectId, period, activeIds),
     ]);
-    if (
-        participants.some(
-            (row) =>
-                !row.isExcluded &&
-                profiles.get(row.studentRecordId!)?.person.needsReview,
-        )
-    )
-        throw new InputError(
-            'Ebatzi identitateen berrikuspena taldeak sortu aurretik.',
-            409,
-        );
+    const roster = formationRosterInputs(
+        participants,
+        (id) => profiles.get(id)?.person,
+    );
     const active = new Set(activeIds);
     const snapshot: FormationSnapshot = {
         audience: project.audienceSnapshot,
-        method: 'survey',
+        method,
         capturedAt: new Date().toISOString(),
         configuration: {
             projectType: project.projectType,
@@ -233,15 +306,13 @@ export async function formationInputsForProject(
         },
         projectName: project.name,
         academicPeriod: period,
-        historyMode: historyMode || project.historyMode,
-        inputs: participants.map((participant) => {
-            const profile = profiles.get(participant.studentRecordId!)!;
+        historyMode: options.historyMode ?? project.historyMode,
+        inputs: roster.map((member) => {
+            const profile = profiles.get(member.studentId)!;
             const activeTargets = (ids: number[]) =>
                 ids.filter((id) => active.has(id));
             return {
-                studentId: profile.person.id,
-                participantId: participant.id,
-                name: participant.name,
+                ...member,
                 assessmentId: profile.assessment?.id ?? null,
                 assessmentDate: profile.assessment?.submittedAt ?? null,
                 assessmentSource: profile.assessment
@@ -274,12 +345,6 @@ export async function formationInputsForProject(
                     preferWith: activeTargets(profile.preferences.preferWith),
                     preferAvoid: activeTargets(profile.preferences.preferAvoid),
                 },
-                location: {
-                    town: profile.person.termTimeTown,
-                    source: profile.person.termTimeTownSource,
-                    updatedAt: profile.person.termTimeTownUpdatedAt,
-                },
-                excluded: Boolean(participant.isExcluded),
                 needsReview:
                     profile.needsReview ||
                     !profile.assessment ||
@@ -368,7 +433,7 @@ export async function generateDraft(
         db,
         access,
         projectId,
-        options.historyMode,
+        options,
     );
     const active = snapshot.inputs.filter((input) => !input.excluded);
     if (!active.length)
@@ -382,7 +447,6 @@ export async function generateDraft(
             'Talde kopurua 1 eta ikasle aktiboen kopuruaren artekoa izan behar da.',
         );
     snapshot.configuration.numTeams = numTeams;
-    snapshot.method = options.method ?? 'survey';
     if (snapshot.method === 'random' || snapshot.method === 'location') {
         if (snapshot.method === 'location')
             snapshot.locationPolicy = 'same-term-time-town-v1';
@@ -439,7 +503,7 @@ export async function generateDraft(
                   numTeams,
                   project.projectType,
                   snapshot.history,
-                  weight,
+                  snapshot.historyMode,
               );
     const proposal = generated.map((team) => ({
         teamNumber: team.teamNumber,
@@ -448,9 +512,11 @@ export async function generateDraft(
     }));
     const repaired = applyRestrictions(proposal, snapshot.restrictions);
     const allocation =
-        version === 'v2' ? improveSurveyAllocation(repaired, snapshot) : repaired;
+        version === 'v2'
+            ? improveSurveyAllocation(repaired, snapshot)
+            : repaired;
     if (version === 'v2')
-        snapshot.configuration.policyVersion = 'survey-swaps-v1';
+        snapshot.configuration.policyVersion = 'survey-swaps-v2';
     validateAllocation(
         allocation,
         active.map((input) => input.studentId),
@@ -479,13 +545,14 @@ export async function createManualDraft(
     numTeams: number,
     allocation: Allocation[],
 ) {
-    const { snapshot } = await formationInputs(db, access, projectId);
+    const { snapshot } = await formationInputs(db, access, projectId, {
+        method: 'manual',
+    });
     const ids = snapshot.inputs
         .filter((input) => !input.excluded)
         .map((input) => input.studentId);
     validateAllocation(allocation, ids, snapshot.restrictions);
     validateTeamSizes(allocation, ids.length, numTeams);
-    snapshot.method = 'manual';
     snapshot.configuration.numTeams = numTeams;
     return persistDraft(
         db,

@@ -1,4 +1,5 @@
 import type { teamDrafts } from '../../db/schema';
+import { historyScore, indexPairHistory } from './pairHistory';
 import { scoredSkills, skillGroups } from './skills';
 import type { Allocation, FormationSnapshot } from './trackingTypes';
 
@@ -50,10 +51,7 @@ export function improveSurveyAllocation(
 ): Allocation[] {
     if (allocation.length < 2) return allocation;
     const blocked = pairsByStudent(snapshot.restrictions);
-    const previous = pairsByStudent(snapshot.history);
-    const historyWeight = { balanced: -25, variety: -50, familiar: 50 }[
-        snapshot.historyMode
-    ];
+    const previous = indexPairHistory(snapshot.history);
     const projectType = snapshot.configuration.projectType;
     const skillWeights = new Map(
         skillGroups.map(({ key, prefix }) => [
@@ -97,11 +95,15 @@ export function improveSurveyAllocation(
             const formerPeers = previous.get(id);
             if (formerPeers) {
                 const candidates =
-                    formerPeers.size < ids.length ? formerPeers : members;
-                const others = candidates === members ? formerPeers : members;
+                    formerPeers.size < ids.length
+                        ? formerPeers.keys()
+                        : members;
                 for (const peer of candidates)
-                    if (peer > id && others.has(peer))
-                        partnerships += historyWeight;
+                    if (peer > id && members.has(peer))
+                        partnerships += historyScore(
+                            snapshot.historyMode,
+                            formerPeers.get(peer) ?? 0,
+                        );
             }
             for (const [skill, weight] of input.skills)
                 coveredSkills.set(skill, weight);
@@ -184,7 +186,7 @@ export function surveyAllocationSummary(
     const inputs = new Map(
         snapshot.inputs.map((input) => [input.studentId, input]),
     );
-    const history = pairsByStudent(snapshot.history);
+    const history = indexPairHistory(snapshot.history);
     const coverage = new Map<string, { label: string; teams: Set<number> }>();
     const explanations = new Map<number, string>();
     const memberExplanations = new Map<number, string>();
@@ -222,7 +224,12 @@ export function surveyAllocationSummary(
                 const anchors = teammateNames(input.preferences.comfort);
                 const preferred = teammateNames(input.preferences.preferWith);
                 const avoids = teammateNames(input.preferences.preferAvoid);
-                const familiar = teammateNames(history.get(id) ?? []);
+                const familiar = [...(history.get(id) ?? [])]
+                    .filter(([peer]) => peer !== id && names.has(peer))
+                    .map(
+                        ([peer, projects]) => `${names.get(peer)} ×${projects}`,
+                    )
+                    .join(', ');
                 const explanation = [
                     skills
                         .map(({ label, val }) => `${label} (${val}/10)`)

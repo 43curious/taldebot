@@ -70,10 +70,8 @@ describe('teamMatcher', () => {
         });
     });
 
-    describe('Renegade Distribution', () => {
-        it('should distribute frequently-avoided students across teams', () => {
-            // Student 7 is avoided by 4 people (above threshold of 3)
-            // Student 8 is avoided by 4 people (above threshold of 3)
+    describe('Directional avoidance requests', () => {
+        it('can place two students together when only other students nominated them', () => {
             const students: StudentData[] = [
                 makeStudent({ id: 1, name: 'Alice', preferAvoid: [7, 8] }),
                 makeStudent({ id: 2, name: 'Bob', preferAvoid: [7, 8] }),
@@ -81,16 +79,15 @@ describe('teamMatcher', () => {
                 makeStudent({ id: 4, name: 'Dave', preferAvoid: [7, 8] }),
                 makeStudent({ id: 5, name: 'Eve' }),
                 makeStudent({ id: 6, name: 'Frank' }),
-                makeStudent({ id: 7, name: 'Renegade1' }), // Avoided by 4
-                makeStudent({ id: 8, name: 'Renegade2' }), // Avoided by 4
+                makeStudent({ id: 7, name: 'Gia', comfort: [8] }),
+                makeStudent({ id: 8, name: 'Hugo', comfort: [7] }),
             ];
 
             const teams = createTeams(students, 4, 'balanced', []);
 
-            // Renegade1 and Renegade2 should be in different teams
-            const renegade1Team = teams.find(t => t.memberIds.includes(7));
-            const renegade2Team = teams.find(t => t.memberIds.includes(8));
-            expect(renegade1Team?.teamNumber).not.toBe(renegade2Team?.teamNumber);
+            const sharedTeam = teams.find((team) => team.memberIds.includes(7));
+            expect(sharedTeam?.memberIds).toEqual(expect.arrayContaining([7, 8]));
+            expect(sharedTeam?.memberIds.some((id) => id <= 4)).toBe(false);
         });
     });
 
@@ -113,6 +110,29 @@ describe('teamMatcher', () => {
     });
 
     describe('History Penalty', () => {
+        it('prefers the one-time pairing over the five-time pairing in variety mode', () => {
+            const students = [
+                makeStudent({ id: 1, name: 'Alice' }),
+                makeStudent({ id: 2, name: 'Bob' }),
+                makeStudent({ id: 3, name: 'Carol' }),
+                makeStudent({ id: 4, name: 'Dave' }),
+            ];
+            const history = [
+                { student1Id: 1, student2Id: 2, projects: 1 },
+                { student1Id: 1, student2Id: 3, projects: 5 },
+                { student1Id: 2, student2Id: 3, projects: 1 },
+            ];
+            const reversed = history.map(({ student1Id, student2Id, projects }) => ({
+                student1Id: student2Id, student2Id: student1Id, projects,
+            }));
+            for (const entries of [history, reversed]) {
+                const teams = createTeams(students, 2, 'balanced', entries, 'variety');
+                const carolTeam = teams.find((team) => team.memberIds.includes(3));
+                expect(carolTeam?.memberIds).toContain(2);
+                expect(carolTeam?.memberIds).not.toContain(1);
+            }
+        });
+
         it('should avoid placing students who worked together before', () => {
             const students: StudentData[] = [
                 makeStudent({ id: 1, name: 'Alice' }),

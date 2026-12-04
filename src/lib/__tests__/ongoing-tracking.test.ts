@@ -31,6 +31,7 @@ import {
     confirmDraft,
     adjustDraft,
     confirmedPairHistory,
+    formationRosterForProject,
 } from '../formation';
 import { migrateDatabase } from '../../../scripts/migrations';
 import { updateStudentLocation } from '../studentLocations';
@@ -1287,6 +1288,60 @@ it('forms town-based teams from shared verified locations and retains original l
         ),
     ).toBe(true);
 });
+
+it('loads the roster without survey history and omits unused preferences from random drafts', async () => {
+    const s = await setup();
+    const [first, peer] = s.people;
+    const assessment = emptyAssessment();
+    assessment.skillsTechnical.sound = 9;
+    await saveKnowledge(s.db, {
+        studentId: first.id,
+        assessment,
+        preferences: { comfort: [], preferWith: [peer.id], preferAvoid: [] },
+        source: 'project-survey',
+        scope: 'project',
+        projectId: s.project.id,
+        academicPeriod: s.project.academicPeriod!,
+    });
+    await updateStudentLocation(s.db, s.access, first.id, 'Bilbao');
+    const participants = await s.db.query.students.findMany({
+        where: eq(schema.students.projectId, s.project.id),
+    });
+    fixture.clearQueryCount();
+    const roster = await formationRosterForProject(
+        s.db,
+        s.access,
+        s.project,
+        participants,
+    );
+    expect(fixture.queryCount()).toBe(2);
+    expect(
+        roster.inputs.find((input) => input.studentId === first.id)?.location,
+    ).toMatchObject({
+        town: 'Bilbao',
+        source: 'teacher',
+    });
+
+    const survey = await generateDraft(s.db, s.access, s.project.id, 'v2');
+    expect(
+        survey.inputSnapshot?.inputs.find((input) => input.studentId === first.id)
+            ?.preferences.preferWith,
+    ).toEqual([peer.id]);
+
+    const random = await generateDraft(s.db, s.access, s.project.id, 'v2', {
+        method: 'random',
+    });
+    const saved = random.inputSnapshot?.inputs.find(
+        (input) => input.studentId === first.id,
+    );
+    expect(saved).toMatchObject({
+        assessment: { skillsTechnical: { sound: 9 } },
+        preferenceSubmissionId: null,
+        preferences: { comfort: [], preferWith: [], preferAvoid: [] },
+    });
+    expect(random.inputSnapshot?.history).toEqual([]);
+});
+
 it('keeps hard separations above town grouping and treats roster suggestions as unknown', async () => {
     const s = await setup(),
         ids = s.people.map((person) => person.id);

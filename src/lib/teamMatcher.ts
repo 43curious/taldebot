@@ -1,4 +1,10 @@
+import {
+    historyScore,
+    indexPairHistory,
+    type PairHistory,
+} from './pairHistory';
 import type { Skills } from './skills';
+import type { HistoryMode } from './trackingTypes';
 export interface StudentData {
     id: number;
     name: string;
@@ -20,8 +26,8 @@ export function createTeams(
     students: StudentData[],
     numTeams: number,
     projectType: string,
-    history: Array<{ student1Id: number; student2Id: number }>,
-    historyWeight = 1,
+    history: PairHistory[],
+    historyMode: HistoryMode = 'variety',
 ): Team[] {
     // 1. Calculate team size distribution
     const totalStudents = students.length;
@@ -39,46 +45,34 @@ export function createTeams(
         justification: '',
     }));
 
-    // 2. Sort students by constraint level (most restricted first)
+    // Count nominations once for placement order. Only actual in-team requests affect compatibility.
+    const partnerships = indexPairHistory(history);
+    const incomingAvoids = new Map<number, number>();
+    for (const student of students)
+        for (const peer of new Set(student.preferAvoid))
+            incomingAvoids.set(peer, (incomingAvoids.get(peer) ?? 0) + 1);
+    const constraints = new Map(
+        students.map((student) => [
+            student.id,
+            (partnerships.get(student.id)?.size ?? 0) +
+                student.preferAvoid.length +
+                (incomingAvoids.get(student.id) ?? 0),
+        ]),
+    );
     const sortedStudents = [...students].sort((a, b) => {
         // Excluded students are processed last to fill gaps
         if (a.isExcluded && !b.isExcluded) return 1;
         if (!a.isExcluded && b.isExcluded) return -1;
-
-        // Calculate constraint scores
-        // 1. History (already worked together)
-        const histA = history.filter(
-            (h) => h.student1Id === a.id || h.student2Id === a.id,
-        ).length;
-        const histB = history.filter(
-            (h) => h.student1Id === b.id || h.student2Id === b.id,
-        ).length;
-
-        // 2. Avoidances (how many people they want to avoid AND how many people avoid them)
-        const avoidOutA = a.preferAvoid.length;
-        const avoidOutB = b.preferAvoid.length;
-        const avoidInA = students.filter((s) =>
-            s.preferAvoid.includes(a.id),
-        ).length;
-        const avoidInB = students.filter((s) =>
-            s.preferAvoid.includes(b.id),
-        ).length;
-
-        const scoreA = histA + avoidOutA + avoidInA;
-        const scoreB = histB + avoidOutB + avoidInB;
-
-        return scoreB - scoreA;
+        return constraints.get(b.id)! - constraints.get(a.id)!;
     });
 
     // 3. For each student, calculate compatibility score with each existing team
     for (const student of sortedStudents) {
         let bestTeamIdx = -1;
+        let fewestAvoids = Infinity;
         let maxScore = -Infinity;
-        const teamScores: {
-            index: number;
-            score: number;
-            reasons: string[];
-        }[] = [];
+        let bestReasons: string[] = [];
+        const previousPartners = partnerships.get(student.id);
 
         for (let i = 0; i < teams.length; i++) {
             const team = teams[i];
@@ -104,57 +98,28 @@ export function createTeams(
             let score = 0;
             const reasons: string[] = [];
 
-            // SOFT CONSTRAINT: AVOID PREFERENCES
-            // Instead of hard constraint, penalize but don't make impossible
-            let avoidPenalty = 0;
+            let unmetAvoids = 0;
             for (const member of team.members) {
                 if (student.preferAvoid.includes(member.id)) {
-                    avoidPenalty -= 300;
+                    unmetAvoids++;
                     reasons.push(
                         `Avoid penalty: student wants to avoid ${member.name}`,
                     );
                 }
                 if (member.preferAvoid.includes(student.id)) {
-                    avoidPenalty -= 300;
+                    unmetAvoids++;
                     reasons.push(
                         `Avoid penalty: ${member.name} wants to avoid student`,
                     );
                 }
             }
-            score += avoidPenalty;
+            if (unmetAvoids > fewestAvoids) continue;
 
-            // RENEGADE DISTRIBUTION
-            // Count how many times this student is avoided by ALL students
-            const timesAvoided = students.filter((s) =>
-                s.preferAvoid.includes(student.id),
-            ).length;
-            const RENEGADE_THRESHOLD = 3;
-            if (timesAvoided >= RENEGADE_THRESHOLD) {
-                // This student is frequently avoided - distribute them
-                const renegadesInTeam = team.members.filter(
-                    (m) =>
-                        students.filter((s) => s.preferAvoid.includes(m.id))
-                            .length >= RENEGADE_THRESHOLD,
-                ).length;
-                if (renegadesInTeam > 0) {
-                    score -= 400;
-                    reasons.push(
-                        `Current preference trade-off: spread avoidance conflicts across teams`,
-                    );
-                }
-            }
-
-            // HISTORY PENALTY
+            // Confirmed pair history follows the teacher's selected mode.
             for (const member of team.members) {
-                const workedBefore = history.some(
-                    (h) =>
-                        (h.student1Id === student.id &&
-                            h.student2Id === member.id) ||
-                        (h.student1Id === member.id &&
-                            h.student2Id === student.id),
-                );
-                if (workedBefore) {
-                    score -= 50 * historyWeight;
+                const sharedProjects = previousPartners?.get(member.id) ?? 0;
+                if (sharedProjects) {
+                    score += historyScore(historyMode, sharedProjects);
                     reasons.push(
                         `Earlier assignment: assigned with ${member.name} before`,
                     );
@@ -301,20 +266,20 @@ export function createTeams(
             score += remainingSpace * 20;
             // reasons.push(`Space bonus: ${remainingSpace} spots left`); // Too verbose for final justification
 
-            teamScores.push({ index: i, score, reasons });
-            if (score > maxScore) {
+            if (unmetAvoids < fewestAvoids || score > maxScore) {
+                fewestAvoids = unmetAvoids;
                 maxScore = score;
                 bestTeamIdx = i;
+                bestReasons = reasons;
             }
         }
 
         // 4. Assign student to team with highest score
         if (bestTeamIdx !== -1) {
             const bestTeam = teams[bestTeamIdx];
-            const result = teamScores.find((ts) => ts.index === bestTeamIdx);
             bestTeam.memberIds.push(student.id);
             bestTeam.members.push(student);
-            bestTeam.justification += `${student.name} assigned: ${result?.reasons.join(', ') || 'No specific reasons'}.\n`;
+            bestTeam.justification += `${student.name} assigned: ${bestReasons.join(', ') || 'No specific reasons'}.\n`;
         }
     }
 
