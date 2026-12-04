@@ -2,7 +2,9 @@ import { randomInt } from 'node:crypto';
 import { InputError } from './input';
 import type { Allocation, FormationSnapshot } from './trackingTypes';
 
-export function formationMethodLabel(snapshot?: FormationSnapshot | null) {
+export function formationMethodLabel(
+    snapshot?: Pick<FormationSnapshot, 'method'> | null,
+) {
     if (!snapshot) return 'Sorkuntza-modu ezezaguna';
     return snapshot?.method === 'location'
         ? 'Ikasturteko herriaren arabera'

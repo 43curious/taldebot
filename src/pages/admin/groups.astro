@@ -3,23 +3,17 @@ export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import { db } from '../../lib/db';
-import {
-    degrees,
-    classMembers,
-    classGroups,
-    classGroupMembers,
-    confirmedAssignments,
-} from '../../../db/schema';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { isMaster, canReadProject } from '../../lib/access';
+import { degrees } from '../../../db/schema';
+import { inArray } from 'drizzle-orm';
+import { isMaster } from '../../lib/access';
 import { loadClassOptions, selectClassScope } from '../../lib/classSelection';
 import {
     saveClassGroup,
     archiveClassGroup,
     importAssignmentGroups,
+    loadModuleGroups,
 } from '../../lib/classGroups';
 import { positiveId } from '../../lib/input';
-import { formationMethodLabel } from '../../lib/formationMethods';
 const access = Astro.locals.teacherAccess;
 let error = '',
     feedback = '';
@@ -86,35 +80,9 @@ const [allDegrees, allClasses] = await Promise.all([
 ]);
 const scope = selectClassScope(allDegrees, allClasses, Astro.url.searchParams);
 const classId = scope.selectedClass?.id;
-const [currentRoster, groups] = classId
-    ? await Promise.all([
-          db.query.classMembers.findMany({
-              where: eq(classMembers.classId, classId),
-              orderBy: (row, { asc }) => [asc(row.name)],
-          }),
-          db.query.classGroups.findMany({
-              where: and(
-                  eq(classGroups.classId, classId),
-                  isNull(classGroups.archivedAt),
-              ),
-              orderBy: (row, { asc }) => [asc(row.moduleName), asc(row.name)],
-          }),
-      ])
-    : [[], []];
-const currentIds = new Set(
-    currentRoster.flatMap((row) =>
-        row.studentRecordId ? [row.studentRecordId] : [],
-    ),
-);
+const { currentRoster, groups, memberships, assignments } =
+    await loadModuleGroups(db, access, classId, selectedId);
 const selected = groups.find((row) => row.id === selectedId);
-const memberships = groups.length
-    ? await db.query.classGroupMembers.findMany({
-          where: inArray(
-              classGroupMembers.groupId,
-              groups.map((row) => row.id),
-          ),
-      })
-    : [];
 const activeIds = new Set(
     memberships
         .filter((row) => row.groupId === selected?.id && !row.leftAt)
@@ -125,30 +93,6 @@ const visibleRoster = selected
           (row) => row.studentRecordId && activeIds.has(row.studentRecordId),
       )
     : currentRoster;
-const assignments = classId
-    ? (
-          await db.query.confirmedAssignments.findMany({
-              where: and(
-                  isNull(confirmedAssignments.supersededAt),
-                  isMaster(access)
-                      ? undefined
-                      : inArray(confirmedAssignments.projectId, [
-                            ...access.projectIds,
-                        ]),
-              ),
-              orderBy: (row, { desc }) => [desc(row.confirmedAt)],
-          })
-      ).filter(
-          (row) =>
-              row.projectId &&
-              canReadProject(access, row.projectId) &&
-              !row.supersededAt &&
-              row.allocation.length &&
-              row.allocation
-                  .flatMap((team) => team.studentIds)
-                  .every((id) => currentIds.has(id)),
-      )
-    : [];
 const sourceAssignment = assignments.find(
     (row) => row.id === selected?.sourceAssignmentId,
 );
@@ -506,9 +450,7 @@ const date = (value: string) => new Date(value).toLocaleString('eu-ES');
                                             >
                                                 {row.projectName} ·{' '}
                                                 {row.revision}. berrikuspena ·{' '}
-                                                {formationMethodLabel(
-                                                    row.inputSnapshot,
-                                                )}
+                                                {row.methodLabel}
                                             </option>
                                         ))}
                                     </select>

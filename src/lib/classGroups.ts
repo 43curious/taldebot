@@ -1,4 +1,13 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import {
+    and,
+    asc,
+    desc,
+    eq,
+    inArray,
+    isNotNull,
+    isNull,
+    sql,
+} from 'drizzle-orm';
 import { z } from 'zod';
 import {
     classGroups,
@@ -12,12 +21,14 @@ import {
     requireClass,
     requireProject,
     teachingAccess,
+    isMaster,
     type TeacherAccess,
 } from './access';
 import type { AppDatabase } from './db';
 import type { DataSession } from './studentIdentity';
 import { InputError, positiveId } from './input';
-import type { ClassGroupAudience } from './trackingTypes';
+import type { ClassGroupAudience, FormationMethod } from './trackingTypes';
+import { formationMethodLabel } from './formationMethods';
 
 export const groupSchema = z.object({
     classId: positiveId,
@@ -25,6 +36,115 @@ export const groupSchema = z.object({
     moduleName: z.string().trim().min(1).max(100),
     studentIds: z.array(positiveId).transform((ids) => [...new Set(ids)]),
 });
+
+export async function loadModuleGroups(
+    db: AppDatabase,
+    access: TeacherAccess,
+    classId?: number,
+    selectedGroupId?: number,
+) {
+    if (classId === undefined)
+        return {
+            currentRoster: [],
+            groups: [],
+            memberships: [],
+            assignments: [],
+        };
+    requireClass(access, classId);
+    const activeGroups = and(
+        eq(classGroups.classId, classId),
+        isNull(classGroups.archivedAt),
+    );
+    const roster = db
+        .select({ id: classMembers.studentRecordId })
+        .from(classMembers)
+        .where(
+            and(
+                eq(classMembers.classId, classId),
+                isNotNull(classMembers.studentRecordId),
+            ),
+        );
+    const [currentRoster, groups, memberships, sources] = await Promise.all([
+        db.query.classMembers.findMany({
+            where: eq(classMembers.classId, classId),
+            columns: {
+                id: true,
+                studentRecordId: true,
+                name: true,
+                division: true,
+            },
+            orderBy: asc(classMembers.name),
+        }),
+        db.query.classGroups.findMany({
+            where: activeGroups,
+            orderBy: [asc(classGroups.moduleName), asc(classGroups.name)],
+        }),
+        selectedGroupId
+            ? db
+                  .select({
+                      id: classGroupMembers.id,
+                      groupId: classGroupMembers.groupId,
+                      studentId: classGroupMembers.studentId,
+                      joinedAt: classGroupMembers.joinedAt,
+                      leftAt: classGroupMembers.leftAt,
+                      source: classGroupMembers.source,
+                  })
+                  .from(classGroupMembers)
+                  .innerJoin(
+                      classGroups,
+                      eq(classGroupMembers.groupId, classGroups.id),
+                  )
+                  .where(
+                      and(
+                          activeGroups,
+                          eq(classGroupMembers.groupId, selectedGroupId),
+                      ),
+                  )
+            : [],
+        db
+            .select({
+                id: confirmedAssignments.id,
+                projectName: confirmedAssignments.projectName,
+                revision: confirmedAssignments.revision,
+                hasSnapshot: isNotNull(
+                    confirmedAssignments.inputSnapshot,
+                ).mapWith(Boolean),
+                method: sql<FormationMethod | null>`json_extract(${confirmedAssignments.inputSnapshot}, '$.method')`,
+            })
+            .from(confirmedAssignments)
+            .where(
+                and(
+                    isNotNull(confirmedAssignments.projectId),
+                    isNull(confirmedAssignments.supersededAt),
+                    isMaster(access)
+                        ? undefined
+                        : inArray(confirmedAssignments.projectId, [
+                              ...access.projectIds,
+                          ]),
+                    sql`json_array_length(${confirmedAssignments.allocation}) > 0`,
+                    // Match the saved team members against this roster before returning any assignment metadata.
+                    sql`not exists (
+                select 1 from json_each(${confirmedAssignments.allocation}) team
+                left join json_each(team.value, '$.studentIds') member
+                where json_type(team.value, '$.studentIds') is not 'array'
+                    or (member.key is not null and (member.value is null or member.value not in (${roster})))
+            )`,
+                ),
+            )
+            .orderBy(desc(confirmedAssignments.confirmedAt)),
+    ]);
+    return {
+        currentRoster,
+        groups,
+        memberships,
+        assignments: sources.map(({ hasSnapshot, method, ...assignment }) => ({
+            ...assignment,
+            methodLabel: formationMethodLabel(
+                hasSnapshot ? { method: method ?? undefined } : null,
+            ),
+        })),
+    };
+}
 
 export async function requireGroup(
     store: DataSession,

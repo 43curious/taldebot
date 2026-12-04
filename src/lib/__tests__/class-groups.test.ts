@@ -12,6 +12,7 @@ import {
     saveClassGroup,
     archiveClassGroup,
     importAssignmentGroups,
+    loadModuleGroups,
 } from '../classGroups';
 import { createProject } from '../projectOperations';
 import { deleteProject } from '../projectLifecycle';
@@ -251,6 +252,14 @@ it('imports confirmed random teams atomically with provenance without adding new
             .sort(),
     ).toEqual([...ids].sort());
     expect(await confirmedPairHistory(s.db, ids)).toEqual(before);
+    const page = await loadModuleGroups(s.db, s.access, s.classes[0].id, groups[0]);
+    expect(page.assignments).toMatchObject([{ id: assignment.id, methodLabel: 'Ausaz' }]);
+    expect(page.memberships.map((member) => member.studentId).sort()).toEqual(
+        [...assignment.allocation[0].studentIds].sort(),
+    );
+    const otherClass = await loadModuleGroups(s.db, s.access, s.classes[1].id, groups[0]);
+    expect(otherClass.memberships).toEqual([]);
+    expect(otherClass.assignments).toEqual([]);
     // A duplicate name in the second team rolls back the first imported team too.
     await saveClassGroup(s.db, s.access, {
         classId: s.classes[0].id,
