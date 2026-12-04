@@ -1277,15 +1277,16 @@ const reportUrl = (studentId: number) => {
                                                                             >
                                                                                 <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
                                                                                     <span class="min-w-0 flex-1">
-                                                                                        <span class="block break-words text-sm font-semibold text-slate-900">
+                                                                                        <span class="block text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">
                                                                                             {
                                                                                                 student.name
                                                                                             }
                                                                                         </span>
-                                                                                        <span class="mt-0.5 block break-all text-xs text-slate-500">
-                                                                                            {student.email ||
-                                                                                                'Emailik gabe'}
-                                                                                        </span>
+                                                                                        {student.email && (
+                                                                                            <span class="mt-0.5 block text-xs text-slate-500 [overflow-wrap:anywhere]">
+                                                                                                {student.email}
+                                                                                            </span>
+                                                                                        )}
                                                                                     </span>
                                                                                     {student.division && (
                                                                                         <span
@@ -1742,7 +1743,7 @@ const reportUrl = (studentId: number) => {
                                             ]}
                                         >
                                             <div class="min-w-0 flex-1 basis-40">
-                                                <p class="break-words font-medium text-slate-800">
+                                                <p class="font-medium text-slate-800 [overflow-wrap:anywhere]">
                                                     {student.studentRecordId &&
                                                     canReadStudent(
                                                         access,
@@ -1769,13 +1770,13 @@ const reportUrl = (studentId: number) => {
                                                 {student.email && (
                                                     <a
                                                         href={`mailto:${student.email}`}
-                                                        class="relative z-10 mt-0.5 inline-block max-w-full break-all text-xs text-slate-500 hover:text-teal-700"
+                                                        class="relative z-10 mt-0.5 block w-fit max-w-full text-xs text-slate-500 [overflow-wrap:anywhere] hover:text-teal-700"
                                                     >
                                                         {student.email}
                                                     </a>
                                                 )}
                                             </div>
-                                            <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-500">
+                                            <div class="flex min-w-0 flex-wrap gap-x-6 gap-y-1 text-xs text-slate-500 [overflow-wrap:anywhere]">
                                                 {student.tutor && (
                                                     <span>
                                                         Tutorea: {student.tutor}
