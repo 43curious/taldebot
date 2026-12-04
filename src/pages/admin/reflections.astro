@@ -4,25 +4,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import { db } from '../../lib/db';
-import {
-    classes,
-    degrees,
-    enrollments,
-    confirmedAssignments,
-    assignmentMembers,
-    surveyCollections,
-    teamDrafts,
-    teams,
-} from '../../../db/schema';
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
-import { classFilter, isMaster, projectFilter } from '../../lib/access';
+import { classes, degrees } from '../../../db/schema';
+import { asc, inArray } from 'drizzle-orm';
+import { classFilter, isMaster } from '../../lib/access';
 import { selectClassScope } from '../../lib/classSelection';
-import { surveyVisibility } from '../../lib/surveyCollections';
-import { isArchivedProject } from '../../lib/projectLifecycle';
-import { loadSurveyCounts } from '../../lib/projectData';
+import { loadReflectionIndex } from '../../lib/reflectionIndex';
 
 const access = Astro.locals.teacherAccess;
-const [allDegrees, allClasses, projects] = await Promise.all([
+const [allDegrees, allClasses] = await Promise.all([
     db.query.degrees.findMany({
         where: isMaster(access)
             ? undefined
@@ -33,114 +22,17 @@ const [allDegrees, allClasses, projects] = await Promise.all([
         where: classFilter(access),
         orderBy: [asc(classes.year), asc(classes.name)],
     }),
-    db.query.projects.findMany({
-        where: projectFilter(access),
-        orderBy: (row, { desc }) => [desc(row.createdAt)],
-    }),
 ]);
 const scope = selectClassScope(
     allDegrees,
     allClasses.map((row) => ({ ...row, studentCount: 0 })),
     Astro.url.searchParams,
 );
-const [collections, assignments, members, legacyDrafts] = await Promise.all([
-    db.query.surveyCollections.findMany({
-        where: and(
-            eq(surveyCollections.kind, 'reflection'),
-            surveyVisibility(db, access),
-            scope.selectedClass
-                ? eq(surveyCollections.classId, scope.selectedClass.id)
-                : inArray(surveyCollections.id, []),
-        ),
-        orderBy: desc(surveyCollections.launchedAt),
-    }),
-    db.query.confirmedAssignments.findMany({
-        where: inArray(
-            confirmedAssignments.projectId,
-            projects.map((p) => p.id),
-        ),
-        orderBy: desc(confirmedAssignments.revision),
-        columns: { id: true, projectId: true },
-    }),
-    db.query.enrollments.findMany({
-        where: and(
-            scope.selectedClass
-                ? eq(enrollments.classId, scope.selectedClass.id)
-                : inArray(enrollments.id, []),
-            isNull(enrollments.endedAt),
-        ),
-        columns: { studentId: true },
-    }),
-    db.query.teamDrafts.findMany({
-        where: and(
-            eq(teamDrafts.source, 'legacy-draft'),
-            inArray(
-                teamDrafts.projectId,
-                projects.map((p) => p.id),
-            ),
-            inArray(
-                teamDrafts.id,
-                db
-                    .select({ id: teams.draftId })
-                    .from(teams)
-                    .where(
-                        inArray(
-                            teams.projectId,
-                            projects.map((p) => p.id),
-                        ),
-                    ),
-            ),
-        ),
-        columns: { projectId: true, allocation: true },
-    }),
-]);
-const [inClassAssignments, counts] = await Promise.all([
-    db
-        .selectDistinct({ id: assignmentMembers.assignmentId })
-        .from(assignmentMembers)
-        .where(
-            and(
-                inArray(
-                    assignmentMembers.assignmentId,
-                    assignments.map((a) => a.id),
-                ),
-                inArray(
-                    assignmentMembers.studentId,
-                    members.map((m) => m.studentId),
-                ),
-            ),
-        ),
-    loadSurveyCounts(
-        db,
-        collections.map(({ id }) => id),
-    ),
-]);
-const inClassAssignmentIds = new Set(inClassAssignments.map(({ id }) => id));
-const classStudentIds = new Set(members.map(({ studentId }) => studentId));
-const ready = projects.filter((project) => {
-    if (!scope.selectedClass) return false;
-    const assignment = assignments.find((a) => a.projectId === project.id);
-    const legacy = legacyDrafts.filter(
-        (draft) => draft.projectId === project.id,
-    );
-    const inClass =
-        project.audienceSnapshot?.classId === scope.selectedClass.id;
-    return (
-        !isArchivedProject(project) &&
-        (assignment
-            ? inClass || inClassAssignmentIds.has(assignment.id)
-            : legacy.some(
-                  (draft) =>
-                      inClass ||
-                      draft.allocation.some((team) =>
-                          team.studentIds.some((id) => classStudentIds.has(id)),
-                      ),
-              )) &&
-        !collections.some(
-            (c) => c.assignmentId === assignment?.id && !c.closedAt,
-        )
-    );
-});
+const { collections, ready } = await loadReflectionIndex(
+    db,
+    access,
+    scope.selectedClass?.id,
+);
 ---
 
 <AdminLayout title="Balorazioak">
@@ -174,7 +66,7 @@ const ready = projects.filter((project) => {
             <div class="mt-4 divide-y divide-slate-100">
                 {ready.map((project) => (
                     <a
-                        href={`/admin/teams/${project.id}${assignments.some((a) => a.projectId === project.id) ? '/reflection' : ''}?${new URLSearchParams({ degree: scope.degree, class: String(scope.selectedClass?.id ?? '') })}`}
+                        href={`/admin/teams/${project.id}${project.assignmentId !== null ? '/reflection' : ''}?${new URLSearchParams({ degree: scope.degree, class: String(scope.selectedClass?.id ?? '') })}`}
                         class="flex min-h-11 flex-wrap items-center justify-between gap-3 py-3 text-sm"
                     >
                         <span class="font-medium text-slate-800">
@@ -217,16 +109,14 @@ const ready = projects.filter((project) => {
                         </h3>
                         <p class="mt-1 text-xs text-slate-500">
                             {collection.closedAt ? 'Itxita' : 'Irekita'} ·{' '}
-                            {collection.assignmentSnapshot?.revision}.
-                            berrikuspena ·{' '}
+                            {collection.revision}. berrikuspena ·{' '}
                             {new Date(collection.launchedAt).toLocaleDateString(
                                 'eu-ES',
                             )}
                         </p>
                     </div>
                     <span class="text-sm text-teal-700">
-                        {counts.get(collection.id)?.completed ?? 0}/
-                        {counts.get(collection.id)?.total ?? 0} erantzun ·
+                        {collection.completed}/{collection.total} erantzun ·
                         Emaitzak →
                     </span>
                 </a>
