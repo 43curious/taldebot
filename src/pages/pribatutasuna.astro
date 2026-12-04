@@ -19,10 +19,10 @@ import Layout from "../layouts/Layout.astro";
 
         <!-- Nav Bar -->
         <nav
-            class="fixed top-0 left-0 w-full z-50 px-6 py-6 flex justify-center"
+            class="page-gutters fixed top-0 left-0 w-full z-50 py-6 flex justify-center"
         >
             <div
-                class="w-full max-w-6xl flex justify-between items-center px-4"
+                class="w-full max-w-6xl flex justify-between items-center"
             >
                 <a href="/" class="flex items-center gap-2 group">
                     <div
@@ -59,13 +59,13 @@ import Layout from "../layouts/Layout.astro";
 
         <!-- Content Section -->
         <div
-            class="relative min-h-screen flex flex-col items-center pt-32 pb-20 px-4"
+            class="page-gutters relative min-h-screen flex flex-col items-center pt-32 pb-20"
         >
             <div
                 class="w-full max-w-2xl bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-100 p-8 md:p-12 slide-up"
             >
                 <h1
-                    class="text-4xl font-black tracking-tighter mb-8 text-slate-900 border-b border-slate-100 pb-6"
+                    class="break-words text-4xl font-black tracking-tighter mb-8 text-slate-900 border-b border-slate-100 pb-6"
                 >
                     Pribatutasuna eta <span class="text-teal-600"
                         >Datuen Erabilera</span
@@ -144,9 +144,9 @@ import Layout from "../layouts/Layout.astro";
         </div>
 
         <!-- Footer -->
-        <footer class="w-full flex justify-center py-10">
+        <footer class="page-gutters w-full flex justify-center py-10">
             <div
-                class="w-full max-w-6xl px-4 flex flex-col md:flex-row justify-between items-center gap-4 text-slate-400 border-t border-slate-200 pt-8"
+                class="w-full max-w-6xl flex flex-col md:flex-row justify-between items-center gap-4 text-slate-400 border-t border-slate-200 pt-8"
             >
                 <p class="text-[10px] font-bold tracking-[0.3em] uppercase">
                     &copy; {new Date().getFullYear()} TaldeBOT &bull; Intelligent

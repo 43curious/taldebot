@@ -1,9 +1,9 @@
-.teacher-page { --teacher-border: #e2e8f0; padding: 1rem 0; }
+.teacher-page { --teacher-border: #e2e8f0; padding-block: 1rem; }
 .teacher-page h1 { font-size: clamp(1.6rem, 3vw, 2rem); font-weight: 650; letter-spacing: -.04em; line-height: 1.25; }
 .teacher-page h2 { font-weight: 600; }
 .teacher-page :is(input, select, textarea) { min-width: 0; border: 1px solid var(--teacher-border); border-radius: .5rem; background: white; padding: .65rem .75rem; font-size: .875rem; color: #0f172a; }
 .teacher-page :is(input:not([type=hidden]), select, button, summary, .teacher-button) { min-height: 2.75rem; }
-.teacher-page :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid #0d9488; outline-offset: 3px; }
+.teacher-page :is(button, a, input, select, textarea, summary):focus-visible:where(:not([type='search'])) { outline: 2px solid #0d9488; outline-offset: 3px; }
 .teacher-page button:disabled { opacity: .5; cursor: wait; }
 .teacher-panel { border: 1px solid var(--teacher-border); border-radius: .75rem; background: white; }
 .teacher-button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .6rem 1rem; border: 1px solid var(--teacher-border); border-radius: .5rem; background: white; color: #334155; font-size: .875rem; font-weight: 500; transition: background-color 150ms; }

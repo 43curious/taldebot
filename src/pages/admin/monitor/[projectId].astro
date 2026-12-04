@@ -219,6 +219,7 @@ const filterUrl = (nextStatus: string) =>
             role="search"
             aria-label="Ikasleak bilatu"
             class="mb-4 flex flex-wrap items-end gap-3"
+            data-live-search
         >
             <input type="hidden" name="status" value={status} />
             <label class="teacher-label min-w-0 flex-1">
@@ -230,18 +231,16 @@ const filterUrl = (nextStatus: string) =>
                     placeholder="Izena edo emaila"
                 />
             </label>
-            <button class="teacher-button">Bilatu</button>
-            {search && (
-                <a
-                    href={filterUrl(status).replace(/&q=[^&]*/, '')}
-                    class="teacher-button"
-                >
-                    Garbitu
-                </a>
-            )}
+            <noscript>
+                <button class="teacher-button">Bilatu</button>
+            </noscript>
         </form>
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <nav class="teacher-tabs" aria-label="Ikasleen egoera">
+            <nav
+                class="teacher-tabs"
+                aria-label="Ikasleen egoera"
+                data-search-region="monitor-status"
+            >
                 {[
                     {
                         id: 'all',
@@ -289,7 +288,7 @@ const filterUrl = (nextStatus: string) =>
                 betetzean gehitu ikaslearen emaila.
             </p>
         )}
-        <div class="teacher-panel">
+        <div class="teacher-panel" data-search-region="monitor-results">
             <ul class="divide-y divide-slate-100">
                 {filtered.map((student) => {
                     const state = studentStatus(student);
@@ -401,19 +400,15 @@ const filterUrl = (nextStatus: string) =>
                                   ? 'Ez da ikaslerik aurkitu.'
                                   : 'Ez dago ikaslerik egoera honetan.'}
                         </p>
-                        {search && (
-                            <a
-                                href={filterUrl(status).replace(/&q=[^&]*/, '')}
-                                class="mt-3 inline-block text-sm text-teal-700"
-                            >
-                                Garbitu bilaketa
-                            </a>
-                        )}
                     </li>
                 )}
             </ul>
         </div>
-        <p class="mt-3 text-xs text-slate-500">
+        <p
+            class="mt-3 text-xs text-slate-500"
+            role="status"
+            data-search-region="monitor-count"
+        >
             {filtered.length} / {allStudents.length} ikasle · Absent markatutako
             ikasleak ez dira inkestaren bete-mailan zenbatzen.
         </p>
@@ -421,6 +416,8 @@ const filterUrl = (nextStatus: string) =>
 </AdminLayout>
 
 <script>
+    import '../../../scripts/liveSearch';
+
     const page = document.querySelector<HTMLElement>(
         '.teacher-page[data-project-id]',
     );
@@ -450,43 +447,43 @@ const filterUrl = (nextStatus: string) =>
             });
         },
     );
-    page?.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(
-        (button) => {
-            button.addEventListener('click', async () => {
-                const action = button.dataset.action;
-                if (
-                    action === 'reset' &&
-                    !confirm(
-                        `${button.dataset.studentName}: inkesta berrabiarazi? Uneko erantzuna erretiratuko da; datatutako historia gordeko da.`,
-                    )
-                )
-                    return;
-                const endpoint =
-                    action === 'reset' ? 'reset-student' : 'exclude-student';
-                const query = new URLSearchParams({
-                    projectId: page.dataset.projectId || '',
-                    studentId: button.dataset.studentId || '',
-                    exclude: String(action === 'exclude'),
-                });
-                button.disabled = true;
-                try {
-                    const response = await fetch(
-                        `/api/admin/${endpoint}?${query}`,
-                        { method: 'POST' },
-                    );
-                    if (!response.ok) throw new Error('Update failed');
-                    window.location.reload();
-                } catch {
-                    if (feedback) {
-                        feedback.classList.add('text-red-700');
-                        feedback.textContent =
-                            'Ezin izan da aldaketa gorde. Saiatu berriro.';
-                    }
-                    button.disabled = false;
-                }
+    page?.addEventListener('click', async (event) => {
+        const button =
+            event.target instanceof Element
+                ? event.target.closest<HTMLButtonElement>('button[data-action]')
+                : null;
+        if (!button || button.disabled) return;
+        const action = button.dataset.action;
+        if (
+            action === 'reset' &&
+            !confirm(
+                `${button.dataset.studentName}: inkesta berrabiarazi? Uneko erantzuna erretiratuko da; datatutako historia gordeko da.`,
+            )
+        )
+            return;
+        const endpoint =
+            action === 'reset' ? 'reset-student' : 'exclude-student';
+        const query = new URLSearchParams({
+            projectId: page.dataset.projectId || '',
+            studentId: button.dataset.studentId || '',
+            exclude: String(action === 'exclude'),
+        });
+        button.disabled = true;
+        try {
+            const response = await fetch(`/api/admin/${endpoint}?${query}`, {
+                method: 'POST',
             });
-        },
-    );
+            if (!response.ok) throw new Error('Update failed');
+            window.location.reload();
+        } catch {
+            if (feedback) {
+                feedback.classList.add('text-red-700');
+                feedback.textContent =
+                    'Ezin izan da aldaketa gorde. Saiatu berriro.';
+            }
+            button.disabled = false;
+        }
+    });
     document.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return;
         page?.querySelectorAll<HTMLDetailsElement>(

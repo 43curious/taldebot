@@ -623,6 +623,11 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(report).toContain('href="?degree=1&amp;class=1#report-roster"');
         expect(report).toContain(`href="/admin/students/${aneId}"`);
         expect(report).toContain('Autoebaluazioa');
+        const filteredReport = await classPage(
+            `class=1&student=${aneId}&q=iker`,
+        );
+        expect(filteredReport).toContain('id="student-report"');
+        expect(filteredReport).toContain('1 klase · 1 ikasle');
         expect(report).toContain('Sormena');
         expect(report).toMatch(/<figcaption[^>]*>\s*Film lab/);
         expect(report).toMatch(/<select[^>]*name="project"/);
@@ -660,7 +665,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
         expect(otherReports).not.toContain('id="student-report"');
         const empty = await classPage('q=not-found');
         expect(empty).toContain('Ez da emaitzarik aurkitu');
-        expect(empty).toContain('Garbitu iragazkiak');
+        expect(empty).toContain('0 klase · 0 ikasle');
         const filteredEdit = await classPage('mode=edit&q=ane');
         expect(filteredEdit).toContain('value="Ane"');
         expect(filteredEdit).not.toContain('value="Iker"');

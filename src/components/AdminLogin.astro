@@ -9,8 +9,8 @@ const { error = '', username = '' } = Astro.props;
 
 <Layout title="Admin saioa hasi">
     <div class="relative flex min-h-svh flex-col bg-slate-50">
-        <header class="absolute inset-x-0 top-0 z-10 px-4 py-6 sm:px-6">
-            <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 sm:px-4">
+        <header class="page-gutters absolute inset-x-0 top-0 z-10 py-6">
+            <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
                 <a
                     href="/"
                     class="group flex shrink-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
@@ -55,7 +55,7 @@ const { error = '', username = '' } = Astro.props;
             </div>
         </header>
 
-        <main class="flex flex-1 items-center justify-center px-4 py-24 sm:px-6">
+        <main class="page-gutters flex flex-1 items-center justify-center py-24">
             <section
                 class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
                 aria-labelledby="login-heading"

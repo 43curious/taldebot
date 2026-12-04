@@ -170,7 +170,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                         <input
                             id={searchId}
                             ref={inputRef}
-                            type="text"
+                            type="search"
                             className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                             value={searchTerm}
                             onChange={(event) =>

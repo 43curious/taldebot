@@ -31,6 +31,33 @@ const { title, lang = 'eu' } = Astro.props;
 		--accent: 13, 148, 136; /* teal-600 */
 		--accent-light: 45, 212, 191; /* teal-400 */
 		--accent-dark: 17, 94, 89; /* teal-800 */
+		--page-gutter: 1rem;
+	}
+
+	@media (min-width: 640px) {
+		:root { --page-gutter: 1.5rem; }
+	}
+
+	@media (min-width: 1024px) {
+		:root { --page-gutter: 2rem; }
+	}
+
+	.page-gutters {
+		min-width: 0;
+		padding-inline: var(--page-gutter);
+	}
+
+	:root input[type='search']:focus {
+		border-color: #0f766e;
+		box-shadow: inset 0 0 0 1px #0f766e;
+		outline: none;
+	}
+
+	@media (forced-colors: active) {
+		:root input[type='search']:focus {
+			outline: 2px solid Highlight;
+			outline-offset: 2px;
+		}
 	}
 
 	html {

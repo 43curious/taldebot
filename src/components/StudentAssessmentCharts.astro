@@ -134,9 +134,11 @@ const hiddenFields = Array.from(selection).filter(
                               ))}
                     </select>
                 </label>
-                <button type="submit" class="teacher-button">
-                    Ikusi
-                </button>
+                <noscript>
+                    <button type="submit" class="teacher-button">
+                        Ikusi
+                    </button>
+                </noscript>
             </form>
             <figure
                 class:list={[
@@ -232,15 +234,14 @@ const hiddenFields = Array.from(selection).filter(
 </section>
 
 <script>
-    const form = document.querySelector<HTMLFormElement>(
-        '.assessment-selection',
-    );
-    const select = form?.querySelector('select');
-    if (form && select) {
-        select.addEventListener('change', () => form.requestSubmit());
-        const submit = form.querySelector('button');
-        if (submit) submit.hidden = true;
-    }
+    document.addEventListener('change', (event) => {
+        const select = event.target;
+        if (
+            select instanceof HTMLSelectElement &&
+            select.form?.classList.contains('assessment-selection')
+        )
+            select.form.requestSubmit();
+    });
 </script>
 
 <style>

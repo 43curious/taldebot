@@ -10,7 +10,7 @@ const tr = t(lang);
 
 <Layout title="TaldeBOT" lang={lang}>
     <div class="landing-page" data-lang={lang}>
-        <header class="landing-header">
+        <header class="page-gutters landing-header">
             <nav
                 class="landing-nav"
                 aria-label={
@@ -55,7 +55,7 @@ const tr = t(lang);
                 </div>
             </nav>
         </header>
-        <main class="landing-main">
+        <main class="page-gutters landing-main">
             <section class="landing-content" aria-labelledby="landing-title">
                 <div class="landing-intro">
                     <h1
@@ -149,7 +149,7 @@ const tr = t(lang);
                 </form>
             </section>
         </main>
-        <footer class="landing-footer">
+        <footer class="page-gutters landing-footer">
             &copy; {new Date().getFullYear()} TaldeBOT · MU
         </footer>
     </div>
@@ -170,7 +170,7 @@ const tr = t(lang);
         min-height: 4.75rem;
     }
     .landing-header {
-        padding: 1rem;
+        padding-block: 1rem;
     }
     .landing-nav {
         max-width: 72rem;
@@ -225,7 +225,6 @@ const tr = t(lang);
         display: grid;
         width: min(100%, 36rem);
         margin-inline: auto;
-        padding-inline: 1rem;
     }
     .landing-content {
         display: grid;
@@ -401,7 +400,7 @@ const tr = t(lang);
     .landing-footer {
         display: grid;
         place-items: center;
-        padding: 1rem;
+        padding-block: 1rem;
         text-align: center;
         color: #94a3b8;
         font-size: 0.75rem;
@@ -421,12 +420,6 @@ const tr = t(lang);
         }
     }
     @media (min-width: 640px) {
-        .landing-header {
-            padding-inline: 1.5rem;
-        }
-        .landing-nav {
-            padding-inline: 1rem;
-        }
         .landing-admin {
             padding-inline: 1rem;
         }
