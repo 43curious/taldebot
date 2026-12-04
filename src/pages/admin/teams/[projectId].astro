@@ -15,7 +15,7 @@ import TeamCard from '../../../components/TeamCard.astro';
 
 import { formationMethodLabel } from '../../../lib/formationMethods';
 import { isArchivedProject } from '../../../lib/projectLifecycle';
-import { formationInputs } from '../../../lib/formation';
+import { formationInputsForProject } from '../../../lib/formation';
 import { scoredSkills } from '../../../lib/skills';
 import { teamMembers } from '../../../lib/projectData';
 
@@ -52,6 +52,12 @@ const projectTeamsPromise = db.query.teams
         orderBy: (teams, { asc }) => [asc(teams.teamNumber)],
     })
     .execute();
+const participantsPromise = db.query.students
+    .findMany({
+        where: eq(students.projectId, pid),
+        orderBy: (row, { asc }) => [asc(row.id)],
+    })
+    .execute();
 const archived = isArchivedProject(project);
 let inputError = '';
 const [
@@ -63,10 +69,7 @@ const [
     inputState,
 ] = await Promise.all([
     projectTeamsPromise,
-    db.query.students.findMany({
-        where: eq(students.projectId, pid),
-        orderBy: (row, { asc }) => [asc(row.id)],
-    }),
+    participantsPromise,
     db.query.responses.findMany({ where: eq(responses.projectId, pid) }),
     projectTeamsPromise.then((rows) =>
         rows[0]?.draftId
@@ -81,15 +84,22 @@ const [
     }),
     archived
         ? undefined
-        : formationInputs(db, Astro.locals.teacherAccess, pid).catch(
-              (error) => {
+        : participantsPromise
+              .then((participants) =>
+                  formationInputsForProject(
+                      db,
+                      Astro.locals.teacherAccess,
+                      project,
+                      participants,
+                  ),
+              )
+              .catch((error) => {
                   inputError =
                       error instanceof Error
                           ? error.message
                           : 'Ezin izan dira sarrerak kargatu.';
                   return undefined;
-              },
-          ),
+              }),
 ]);
 const members = teamMembers(participants, records);
 const cards = projectTeams.map((team) => ({

@@ -222,7 +222,16 @@ export async function requireSurvey(
     access: TeacherAccess,
     id: number,
 ) {
-    access = (await currentTeacher(store, access.actor)).access;
+    const current = await currentTeacher(store, access.actor);
+    return readSurvey(store, current.access, id);
+}
+
+// Reuse the current grants within a read or transaction that already checked them.
+async function readSurvey(
+    store: DataSession,
+    access: TeacherAccess,
+    id: number,
+) {
     const survey = await store.query.surveyCollections.findFirst({
         where: eq(surveyCollections.id, id),
     });
@@ -233,14 +242,16 @@ export async function requireSurvey(
         requireClass(access, survey.classId);
     }
     if (survey.projectId) requireProject(access, survey.projectId);
-    const audience = await store.query.surveyParticipants.findMany({
-        where: eq(surveyParticipants.surveyId, id),
-        orderBy: (row, { asc }) => [asc(row.studentName)],
-    });
+    const [audience, version] = await Promise.all([
+        store.query.surveyParticipants.findMany({
+            where: eq(surveyParticipants.surveyId, id),
+            orderBy: (row, { asc }) => [asc(row.studentName)],
+        }),
+        store.query.questionnaireVersions.findFirst({
+            where: eq(questionnaireVersions.id, survey.versionId),
+        }),
+    ]);
     for (const person of audience) requireStudent(access, person.studentId);
-    const version = await store.query.questionnaireVersions.findFirst({
-        where: eq(questionnaireVersions.id, survey.versionId),
-    });
     if (!version)
         throw new InputError(
             'Galdera-sortaren bertsioa ez da existitzen.',
@@ -385,8 +396,8 @@ export async function addSurveyParticipants(
 ) {
     const ids = z.array(positiveId).min(1).parse(studentIds);
     return db.transaction(async (tx) => {
-        const current = await teachingAccess(tx, access.actor);
-        const { survey } = await requireSurvey(tx, current, id);
+        const { access: current } = await currentTeacher(tx, access.actor);
+        const { survey } = await readSurvey(tx, current, id);
         await requireOpenSurvey(tx, survey);
         if (survey.kind === 'reflection')
             throw new InputError(
@@ -424,11 +435,7 @@ export async function closeSurvey(
     id: number,
 ) {
     return db.transaction(async (tx) => {
-        const { survey } = await requireSurvey(
-            tx,
-            await teachingAccess(tx, access.actor),
-            id,
-        );
+        const { survey } = await requireSurvey(tx, access, id);
         if (!survey.closedAt)
             await tx
                 .update(surveyCollections)
@@ -445,12 +452,8 @@ export async function inviteSurvey(
     studentId?: number,
 ) {
     return db.transaction(async (tx) => {
-        const current = await teachingAccess(tx, access.actor);
-        const { survey, audience, version } = await requireSurvey(
-            tx,
-            current,
-            id,
-        );
+        const { access: current } = await currentTeacher(tx, access.actor);
+        const { survey, audience, version } = await readSurvey(tx, current, id);
         await requireOpenSurvey(tx, survey);
         if (studentId && !audience.some((p) => p.studentId === studentId))
             throw new InputError(
@@ -531,8 +534,8 @@ export async function surveyRequestContext(store: DataSession, token: string) {
         where: eq(users.id, request.issuedBy),
     });
     if (!issuer) throw new InputError('Esteka ez dago erabilgarri.', 410);
-    const access = (await currentTeacher(store, issuer)).access;
-    const context = await requireSurvey(store, access, request.surveyId);
+    const access = await teachingAccess(store, issuer);
+    const context = await readSurvey(store, access, request.surveyId);
     await requireOpenSurvey(store, context.survey);
     const person = context.audience.find(
         (p) => p.studentId === request.studentId,
@@ -661,12 +664,14 @@ export async function teacherCollectionContext(
     studentId: number,
 ) {
     const actor = await currentTeacher(store, access.actor);
-    const context = await requireSurvey(store, actor.access, surveyId);
-    await requireOpenSurvey(store, context.survey);
+    const context = await readSurvey(store, actor.access, surveyId);
     const person = context.audience.find((row) => row.studentId === studentId);
-    const identity = await store.query.studentRecords.findFirst({
-        where: eq(studentRecords.id, studentId),
-    });
+    const [, identity] = await Promise.all([
+        requireOpenSurvey(store, context.survey),
+        store.query.studentRecords.findFirst({
+            where: eq(studentRecords.id, studentId),
+        }),
+    ]);
     if (!person || !identity || identity.needsReview)
         throw new InputError(
             'Ikaslea ez dago inkestaren audientzian edo identitatea berrikusi behar da.',
@@ -692,6 +697,16 @@ export async function codeSurveyAudience(
     const project = await store.query.projects.findFirst({
         where: eq(projects.accessCode, accessCode),
     });
+    return codeProjectSurveyAudience(store, project, surveyId);
+}
+
+export async function codeProjectSurveyAudience(
+    store: DataSession,
+    project: typeof projects.$inferSelect | undefined,
+    surveyId?: number,
+) {
+    if (project && !/^\d{4}[A-Z]$/.test(project.accessCode ?? ''))
+        throw new InputError('Kodea ez da balioduna.', 403);
     const activeId = project?.surveySettings?.activeSurveyId;
     if (
         !project ||
@@ -712,15 +727,17 @@ export async function codeSurveyAudience(
         survey.originProjectId !== project.id
     )
         throw new InputError('Inkesta ez dago proiektu honi lotuta.', 403);
-    await requireOpenSurvey(store, survey);
-    const audience = await store.query.surveyParticipants.findMany({
-        where: eq(surveyParticipants.surveyId, activeId),
-        orderBy: (row, { asc }) => [asc(row.studentName)],
-    });
-    const completed = await store.query.surveyResponses.findMany({
-        where: eq(surveyResponses.surveyId, activeId),
-        columns: { studentId: true },
-    });
+    await requireOpenSurvey(store, survey, project);
+    const [audience, completed] = await Promise.all([
+        store.query.surveyParticipants.findMany({
+            where: eq(surveyParticipants.surveyId, activeId),
+            orderBy: (row, { asc }) => [asc(row.studentName)],
+        }),
+        store.query.surveyResponses.findMany({
+            where: eq(surveyResponses.surveyId, activeId),
+            columns: { studentId: true },
+        }),
+    ]);
     return { project, survey, audience, completed };
 }
 
@@ -733,19 +750,27 @@ export async function codeCollectionContext(
         target.accessCode,
         target.surveyId,
     );
-    const person = context.audience.find(
-        (p) => p.studentId === target.studentId,
-    );
-    const identity = await store.query.studentRecords.findFirst({
-        where: eq(studentRecords.id, target.studentId),
-    });
+    return codeSurveyStudent(store, context, target.studentId);
+}
+
+export async function codeSurveyStudent(
+    store: DataSession,
+    context: Awaited<ReturnType<typeof codeSurveyAudience>>,
+    studentId: number,
+) {
+    const person = context.audience.find((p) => p.studentId === studentId);
+    const [identity, version] = await Promise.all([
+        store.query.studentRecords.findFirst({
+            where: eq(studentRecords.id, studentId),
+        }),
+        store.query.questionnaireVersions.findFirst({
+            where: eq(questionnaireVersions.id, context.survey.versionId),
+        }),
+    ]);
     if (!person || !identity || identity.needsReview)
         throw new InputError('Aukeratu inkesta honetako ikasle bat.', 403);
     if (context.completed.some((p) => p.studentId === person.studentId))
         throw new InputError('Inkesta hau dagoeneko erantzun duzu.', 409);
-    const version = await store.query.questionnaireVersions.findFirst({
-        where: eq(questionnaireVersions.id, context.survey.versionId),
-    });
     if (!version)
         throw new InputError('Galdera-sorta ez dago erabilgarri.', 409);
     return { ...context, person, version };
@@ -928,6 +953,7 @@ export async function submitCollectionSurvey(
 export async function requireOpenSurvey(
     store: DataSession,
     survey: typeof surveyCollections.$inferSelect,
+    sourceProject?: typeof projects.$inferSelect,
 ) {
     if (
         survey.closedAt ||
@@ -935,9 +961,12 @@ export async function requireOpenSurvey(
     )
         throw new InputError('Inkesta ez dago irekita.', 410);
     if (survey.projectId) {
-        const project = await store.query.projects.findFirst({
-            where: eq(projects.id, survey.projectId),
-        });
+        const project =
+            sourceProject?.id === survey.projectId
+                ? sourceProject
+                : await store.query.projects.findFirst({
+                      where: eq(projects.id, survey.projectId),
+                  });
         if (!project || isArchivedProject(project))
             throw new InputError('Proiektua artxibatuta dago.', 410);
     }

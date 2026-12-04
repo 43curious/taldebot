@@ -12,8 +12,10 @@ import {
 import type { AppDatabase } from './db';
 import { studentNameKey } from './identityMatching';
 import { InputError } from './input';
+import { rowBatches } from './dbBatches';
 import {
     canReadStudent,
+    isMaster,
     requireClass,
     requireStudent,
     teachingAccess,
@@ -29,62 +31,166 @@ export function academicPeriod(date = new Date()) {
     return `${year}-${year + 1}`;
 }
 
+type IdentityInput = {
+    name: string;
+    email?: string | null;
+    studentRecordId?: number;
+};
+type StudentRecord = typeof studentRecords.$inferSelect;
+type NewStudent = Pick<StudentRecord, 'name' | 'email'>;
+const isStoredStudent = (
+    person: StudentRecord | NewStudent,
+): person is StudentRecord => 'id' in person;
+const newStudentKey = ({ name, email }: NewStudent) =>
+    JSON.stringify([name, email]);
+
 export async function resolveStudent(
     store: DataSession,
-    input: { name: string; email?: string | null; studentRecordId?: number },
+    input: IdentityInput,
     access?: TeacherAccess,
 ) {
-    const name = input.name.trim();
-    const email = input.email?.trim().toLowerCase() || null;
-    if (!name) throw new InputError('Ikaslearen izena beharrezkoa da.');
-    let person: typeof studentRecords.$inferSelect | undefined;
-    if (input.studentRecordId !== undefined) {
-        person = await store.query.studentRecords.findFirst({
-            where: eq(studentRecords.id, input.studentRecordId),
-        });
-        if (!person) throw new InputError('Ikaslea ez da existitzen.');
-    } else if (email) {
+    return (await resolveStudents(store, [input], access))[0];
+}
+
+// Match in input order so the batch sees identities created by its earlier rows.
+export async function resolveStudents(
+    store: DataSession,
+    inputs: IdentityInput[],
+    access?: TeacherAccess,
+): Promise<StudentRecord[]> {
+    const rows = inputs.map(({ name, email, studentRecordId }) => ({
+        name: name.trim(),
+        email: email?.trim().toLowerCase() || null,
+        studentRecordId,
+    }));
+    if (rows.some(({ name }) => !name))
+        throw new InputError('Ikaslearen izena beharrezkoa da.');
+    if (!rows.length) return [];
+
+    const emails = new Set(
+        rows
+            .filter((row) => row.studentRecordId === undefined && row.email)
+            .map((row) => row.email!),
+    );
+    const knownIds = new Set(
+        rows.flatMap((row) =>
+            row.studentRecordId === undefined ? [] : [row.studentRecordId],
+        ),
+    );
+    const aliasIds = new Map<string, Set<number>>();
+    for (const batch of rowBatches([...emails])) {
         const aliases = await store.query.studentEmails.findMany({
-            where: eq(studentEmails.email, email),
+            where: inArray(studentEmails.email, batch),
         });
-        const ids = [...new Set(aliases.map((row) => row.studentId))];
-        if (ids.length > 1)
-            throw new InputError(
-                'Email hau hainbat identitateri dagokio. Eskatu masterrari lotura berrikusteko.',
-                409,
+        for (const { email, studentId } of aliases) {
+            const ids = aliasIds.get(email) ?? new Set<number>();
+            ids.add(studentId);
+            aliasIds.set(email, ids);
+            knownIds.add(studentId);
+        }
+    }
+
+    const namesNeeded = rows.some(
+        (row) => row.studentRecordId === undefined && !row.email,
+    );
+    const people = namesNeeded
+        ? await store.query.studentRecords.findMany()
+        : [];
+    if (!namesNeeded)
+        for (const ids of rowBatches([...knownIds]))
+            people.push(
+                ...(await store.query.studentRecords.findMany({
+                    where: inArray(studentRecords.id, ids),
+                })),
             );
-        if (ids.length === 1)
-            person = await store.query.studentRecords.findFirst({
-                where: eq(studentRecords.id, ids[0]),
-            });
-    } else {
-        const matches = (await store.query.studentRecords.findMany()).filter(
-            (row) => studentNameKey(row.name) === studentNameKey(name),
+    const byId = new Map(people.map((person) => [person.id, person]));
+    const byName = new Map<string, (StudentRecord | NewStudent)[]>();
+    const createdByEmail = new Map<string, NewStudent>();
+    const pending: NewStudent[] = [];
+    const indexName = (person: NewStudent) => {
+        if (!namesNeeded) return;
+        const key = studentNameKey(person.name);
+        const matches = byName.get(key) ?? [];
+        matches.push(person);
+        byName.set(key, matches);
+    };
+    for (const person of people) indexName(person);
+
+    const resolved = rows.map(({ name, email, studentRecordId }) => {
+        let person: StudentRecord | NewStudent | undefined;
+        if (studentRecordId !== undefined) {
+            person = byId.get(studentRecordId);
+            if (!person) throw new InputError('Ikaslea ez da existitzen.');
+        } else if (email) {
+            const ids = aliasIds.get(email);
+            if (ids && ids.size > 1)
+                throw new InputError(
+                    'Email hau hainbat identitateri dagokio. Eskatu masterrari lotura berrikusteko.',
+                    409,
+                );
+            const [existingId] = ids ?? [];
+            person = byId.get(existingId) ?? createdByEmail.get(email);
+        } else {
+            const matches = byName.get(studentNameKey(name)) ?? [];
+            if (matches.length > 1)
+                throw new InputError(
+                    'Izen bera duten ikasleak daude. Aukeratu zerrendako identitatea edo gehitu emaila.',
+                    409,
+                );
+            person = matches[0];
+        }
+        if (person) {
+            if (
+                access &&
+                (isStoredStudent(person)
+                    ? !canReadStudent(access, person.id)
+                    : !isMaster(access))
+            )
+                throw new InputError(
+                    'Dagoen identitatea lotzeko, masterraren laguntza behar da.',
+                    403,
+                );
+            return person;
+        }
+        const record = { name, email };
+        pending.push(record);
+        indexName(record);
+        if (email) createdByEmail.set(email, record);
+        return record;
+    });
+
+    const inserted: StudentRecord[] = [];
+    for (const batch of rowBatches(pending))
+        inserted.push(
+            ...(await store
+                .insert(studentRecords)
+                .values(
+                    batch.map((record) => ({
+                        ...record,
+                        createdBy: access?.actor.id ?? null,
+                    })),
+                )
+                .returning()),
         );
-        if (matches.length > 1)
-            throw new InputError(
-                'Izen bera duten ikasleak daude. Aukeratu zerrendako identitatea edo gehitu emaila.',
-                409,
+    for (const batch of rowBatches(
+        inserted.flatMap(({ id, email }) =>
+            email ? [{ studentId: id, email, source: 'teacher-entry' }] : [],
+        ),
+    ))
+        await store.insert(studentEmails).values(batch);
+    // New matching keys are unique within the batch and don't depend on RETURNING order.
+    const insertedByKey = new Map(
+        inserted.map((record) => [newStudentKey(record), record]),
+    );
+    return resolved.map((person) => {
+        if (isStoredStudent(person)) return person;
+        const record = insertedByKey.get(newStudentKey(person));
+        if (!record)
+            throw new Error(
+                'Student record could not be resolved after insert',
             );
-        person = matches[0];
-    }
-    if (person) {
-        if (access && !canReadStudent(access, person.id))
-            throw new InputError(
-                'Dagoen identitatea lotzeko, masterraren laguntza behar da.',
-                403,
-            );
-        return person;
-    }
-    const [created] = await store
-        .insert(studentRecords)
-        .values({ name, email, createdBy: access?.actor.id ?? null })
-        .returning();
-    if (email)
-        await store
-            .insert(studentEmails)
-            .values({ studentId: created.id, email, source: 'teacher-entry' });
-    return created;
+        return record;
+    });
 }
 
 export async function enrollStudent(
@@ -141,17 +247,64 @@ export async function importStudents(
 ) {
     requireClass(access, classId);
     return db.transaction(async (tx) => {
-        const inserted = [];
-        for (const input of members)
-            inserted.push(
-                await enrollStudent(
-                    tx,
-                    await resolveStudent(tx, input, access),
+        if (!members.length) return [];
+        const [group, existing] = await Promise.all([
+            tx
+                .select({
+                    name: classes.name,
+                    year: classes.year,
+                    degreeName: degrees.name,
+                })
+                .from(classes)
+                .leftJoin(degrees, eq(classes.degreeId, degrees.id))
+                .where(eq(classes.id, classId))
+                .get(),
+            tx.query.classMembers.findMany({
+                where: eq(classMembers.classId, classId),
+            }),
+        ]);
+        if (!group) throw new InputError('Klasea ez da existitzen.');
+        const people = await resolveStudents(tx, members, access);
+        const byStudent = new Map<number, typeof classMembers.$inferSelect>();
+        for (const member of existing)
+            if (
+                member.studentRecordId !== null &&
+                !byStudent.has(member.studentRecordId)
+            )
+                byStudent.set(member.studentRecordId, member);
+        const additions = [
+            ...new Map(people.map((person) => [person.id, person])).values(),
+        ].filter((person) => !byStudent.has(person.id));
+        for (const batch of rowBatches(additions)) {
+            const inserted = await tx
+                .insert(classMembers)
+                .values(
+                    batch.map((person) => ({
+                        classId,
+                        studentRecordId: person.id,
+                        name: person.name,
+                        email: person.email,
+                    })),
+                )
+                .returning();
+            for (const member of inserted)
+                byStudent.set(member.studentRecordId!, member);
+        }
+        const startedAt = new Date().toISOString();
+        for (const batch of rowBatches(additions))
+            await tx.insert(enrollments).values(
+                batch.map((person) => ({
+                    studentId: person.id,
                     classId,
-                    period,
-                ),
+                    className: group.name,
+                    degreeName: group.degreeName,
+                    year: group.year,
+                    academicPeriod: period,
+                    startedAt,
+                    source: 'teacher-enrollment',
+                })),
             );
-        return inserted;
+        return people.map((person) => byStudent.get(person.id)!);
     });
 }
 // Adding a class membership never ends another enrollment.

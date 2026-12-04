@@ -1,5 +1,5 @@
 import { isArchivedProject } from './projectLifecycle';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import {
     projects,
     students,
@@ -18,7 +18,7 @@ import {
 } from './access';
 import { knowledgeSourceLabel } from './knowledgeContext';
 import { InputError } from './input';
-import { loadStudentProfiles } from './studentProfiles';
+import { loadFormationProfiles } from './studentProfiles';
 import type { DataSession } from './studentIdentity';
 import { academicPeriod } from './studentIdentity';
 import { createTeams, type StudentData } from './teamMatcher';
@@ -127,11 +127,31 @@ export async function formationInputs(
             where: eq(students.projectId, projectId),
         }),
     ]);
-    if (!project || isArchivedProject(project))
+    if (!project) throw new InputError('Proiektua ez dago erabilgarri.', 404);
+    return formationInputsForProject(
+        db,
+        access,
+        project,
+        participants,
+        historyMode,
+    );
+}
+
+export async function formationInputsForProject(
+    db: DataSession,
+    access: TeacherAccess,
+    project: typeof projects.$inferSelect,
+    participants: (typeof students.$inferSelect)[],
+    historyMode?: HistoryMode,
+) {
+    const projectId = project.id;
+    requireProject(access, projectId);
+    if (isArchivedProject(project))
         throw new InputError('Proiektua ez dago erabilgarri.', 404);
     if (
         participants.some(
             (row) =>
+                row.projectId !== projectId ||
                 row.studentRecordId === null ||
                 !canReadStudent(access, row.studentRecordId),
         )
@@ -149,15 +169,38 @@ export async function formationInputs(
     const activeIds = participants
         .filter((row) => !row.isExcluded)
         .map((row) => row.studentRecordId!);
-    const [profiles, history, restrictionRows] = await Promise.all([
-        loadStudentProfiles(db, access, ids, {
+    const period = project.academicPeriod || academicPeriod();
+    const [profiles, history, restrictions] = await Promise.all([
+        loadFormationProfiles(db, access, ids, {
             projectId,
-            academicPeriod: project.academicPeriod || academicPeriod(),
+            academicPeriod: period,
         }),
         confirmedPairHistory(db, activeIds, projectId),
-        db.query.pairingRestrictions.findMany({
-            where: isNull(pairingRestrictions.withdrawnAt),
-        }),
+        activeIds.length
+            ? db.query.pairingRestrictions.findMany({
+                  columns: {
+                      id: true,
+                      student1Id: true,
+                      student2Id: true,
+                      reviewAt: true,
+                  },
+                  where: and(
+                      isNull(pairingRestrictions.withdrawnAt),
+                      inArray(pairingRestrictions.student1Id, activeIds),
+                      inArray(pairingRestrictions.student2Id, activeIds),
+                      or(
+                          and(
+                              eq(pairingRestrictions.scope, 'project'),
+                              eq(pairingRestrictions.projectId, projectId),
+                          ),
+                          and(
+                              eq(pairingRestrictions.scope, 'period'),
+                              eq(pairingRestrictions.academicPeriod, period),
+                          ),
+                      ),
+                  ),
+              })
+            : [],
     ]);
     if (
         participants.some(
@@ -171,15 +214,6 @@ export async function formationInputs(
             409,
         );
     const active = new Set(activeIds);
-    const restrictions = restrictionRows.filter(
-        (rule) =>
-            active.has(rule.student1Id) &&
-            active.has(rule.student2Id) &&
-            (rule.scope === 'project'
-                ? rule.projectId === projectId
-                : rule.academicPeriod ===
-                  (project.academicPeriod || academicPeriod())),
-    );
     const snapshot: FormationSnapshot = {
         audience: project.audienceSnapshot,
         method: 'survey',
@@ -192,22 +226,12 @@ export async function formationInputs(
             policyVersion: 'ongoing-tracking-v1',
         },
         projectName: project.name,
-        academicPeriod: project.academicPeriod || academicPeriod(),
+        academicPeriod: period,
         historyMode: historyMode || project.historyMode,
         inputs: participants.map((participant) => {
             const profile = profiles.get(participant.studentRecordId!)!;
-            const preferences = {
-                comfort: [] as number[],
-                preferWith: [] as number[],
-                preferAvoid: [] as number[],
-            };
-            for (const link of profile.relationships)
-                if (
-                    !link.incoming &&
-                    link.kind !== 'restriction' &&
-                    active.has(link.target)
-                )
-                    preferences[link.kind].push(link.target);
+            const activeTargets = (ids: number[]) =>
+                ids.filter((id) => active.has(id));
             return {
                 studentId: profile.person.id,
                 participantId: participant.id,
@@ -239,7 +263,11 @@ export async function formationInputs(
                     ),
                 ),
                 assessment: profile.values,
-                preferences,
+                preferences: {
+                    comfort: activeTargets(profile.preferences.comfort),
+                    preferWith: activeTargets(profile.preferences.preferWith),
+                    preferAvoid: activeTargets(profile.preferences.preferAvoid),
+                },
                 location: {
                     town: profile.person.termTimeTown,
                     source: profile.person.termTimeTownSource,
@@ -249,17 +277,11 @@ export async function formationInputs(
                 needsReview:
                     profile.needsReview ||
                     !profile.assessment ||
-                    profile.assessment.academicPeriod !==
-                        (project.academicPeriod || academicPeriod()),
+                    profile.assessment.academicPeriod !== period,
             };
         }),
         history,
-        restrictions: restrictions.map((row) => ({
-            id: row.id,
-            student1Id: row.student1Id,
-            student2Id: row.student2Id,
-            reviewAt: row.reviewAt,
-        })),
+        restrictions,
     };
     return { project, participants, snapshot };
 }

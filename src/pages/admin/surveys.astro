@@ -11,14 +11,13 @@ import {
     questionnaires,
     questionnaireVersions,
     surveyCollections,
-    surveyParticipants,
-    surveyResponses,
 } from '../../../db/schema';
 import { and, eq, inArray, notInArray, isNull, asc, desc } from 'drizzle-orm';
 import { classFilter, projectFilter, isMaster } from '../../lib/access';
 import { selectClassScope } from '../../lib/classSelection';
 import { academicPeriod } from '../../lib/studentIdentity';
 import { launchSurvey, surveyVisibility } from '../../lib/surveyCollections';
+import { loadSurveyCounts } from '../../lib/projectData';
 const access = Astro.locals.teacherAccess;
 let error = '',
     submitted: FormData | undefined;
@@ -100,37 +99,31 @@ const scope = selectClassScope(
     allClasses.map((row) => ({ ...row, studentCount: 0 })),
     Astro.url.searchParams,
 );
-const groupOptions = scope.selectedClass
-    ? await db.query.classGroups.findMany({
-          where: and(
-              eq(classGroups.classId, scope.selectedClass.id),
-              isNull(classGroups.archivedAt),
-          ),
-      })
-    : [];
-const visibility = surveyVisibility(db, access);
-const surveys = await db.query.surveyCollections.findMany({
-    where: and(
-        visibility,
-        Astro.url.searchParams.has('all')
-            ? undefined
-            : scope.selectedClass
-              ? eq(surveyCollections.classId, scope.selectedClass.id)
-              : inArray(surveyCollections.id, []),
-    ),
-    orderBy: desc(surveyCollections.launchedAt),
-});
-const ids = surveys.map((s) => s.id);
-const [participants, completed] = await Promise.all([
-    db.query.surveyParticipants.findMany({
-        where: inArray(surveyParticipants.surveyId, ids),
-        columns: { surveyId: true },
-    }),
-    db.query.surveyResponses.findMany({
-        where: inArray(surveyResponses.surveyId, ids),
-        columns: { surveyId: true },
+const [groupOptions, surveys] = await Promise.all([
+    scope.selectedClass
+        ? db.query.classGroups.findMany({
+              where: and(
+                  eq(classGroups.classId, scope.selectedClass.id),
+                  isNull(classGroups.archivedAt),
+              ),
+          })
+        : [],
+    db.query.surveyCollections.findMany({
+        where: and(
+            surveyVisibility(db, access),
+            Astro.url.searchParams.has('all')
+                ? undefined
+                : scope.selectedClass
+                  ? eq(surveyCollections.classId, scope.selectedClass.id)
+                  : inArray(surveyCollections.id, []),
+        ),
+        orderBy: desc(surveyCollections.launchedAt),
     }),
 ]);
+const counts = await loadSurveyCounts(
+    db,
+    surveys.map(({ id }) => id),
+);
 const latest = [
     ...new Map(
         [...versions]
@@ -356,18 +349,8 @@ const value = (key: string, fallback = '') =>
                         </p>
                     </div>
                     <span class="text-sm text-teal-700">
-                        {
-                            completed.filter(
-                                (row) => row.surveyId === survey.id,
-                            ).length
-                        }{' '}
-                        /{' '}
-                        {
-                            participants.filter(
-                                (row) => row.surveyId === survey.id,
-                            ).length
-                        }{' '}
-                        erantzun →
+                        {counts.get(survey.id)?.completed ?? 0} /{' '}
+                        {counts.get(survey.id)?.total ?? 0} erantzun →
                     </span>
                 </a>
             ))}

@@ -11,8 +11,6 @@ import {
     confirmedAssignments,
     assignmentMembers,
     surveyCollections,
-    surveyParticipants,
-    surveyResponses,
     teamDrafts,
     teams,
 } from '../../../db/schema';
@@ -21,6 +19,7 @@ import { classFilter, isMaster, projectFilter } from '../../lib/access';
 import { selectClassScope } from '../../lib/classSelection';
 import { surveyVisibility } from '../../lib/surveyCollections';
 import { isArchivedProject } from '../../lib/projectLifecycle';
+import { loadSurveyCounts } from '../../lib/projectData';
 
 const access = Astro.locals.teacherAccess;
 const [allDegrees, allClasses, projects] = await Promise.all([
@@ -61,6 +60,7 @@ const [collections, assignments, members, legacyDrafts] = await Promise.all([
             projects.map((p) => p.id),
         ),
         orderBy: desc(confirmedAssignments.revision),
+        columns: { id: true, projectId: true },
     }),
     db.query.enrollments.findMany({
         where: and(
@@ -69,6 +69,7 @@ const [collections, assignments, members, legacyDrafts] = await Promise.all([
                 : inArray(enrollments.id, []),
             isNull(enrollments.endedAt),
         ),
+        columns: { studentId: true },
     }),
     db.query.teamDrafts.findMany({
         where: and(
@@ -93,34 +94,29 @@ const [collections, assignments, members, legacyDrafts] = await Promise.all([
         columns: { projectId: true, allocation: true },
     }),
 ]);
-const [assignmentPeople, audience, responses] = await Promise.all([
-    db.query.assignmentMembers.findMany({
-        where: and(
-            inArray(
-                assignmentMembers.assignmentId,
-                assignments.map((a) => a.id),
+const [inClassAssignments, counts] = await Promise.all([
+    db
+        .selectDistinct({ id: assignmentMembers.assignmentId })
+        .from(assignmentMembers)
+        .where(
+            and(
+                inArray(
+                    assignmentMembers.assignmentId,
+                    assignments.map((a) => a.id),
+                ),
+                inArray(
+                    assignmentMembers.studentId,
+                    members.map((m) => m.studentId),
+                ),
             ),
-            inArray(
-                assignmentMembers.studentId,
-                members.map((m) => m.studentId),
-            ),
         ),
-    }),
-    db.query.surveyParticipants.findMany({
-        where: inArray(
-            surveyParticipants.surveyId,
-            collections.map((c) => c.id),
-        ),
-        columns: { surveyId: true },
-    }),
-    db.query.surveyResponses.findMany({
-        where: inArray(
-            surveyResponses.surveyId,
-            collections.map((c) => c.id),
-        ),
-        columns: { surveyId: true },
-    }),
+    loadSurveyCounts(
+        db,
+        collections.map(({ id }) => id),
+    ),
 ]);
+const inClassAssignmentIds = new Set(inClassAssignments.map(({ id }) => id));
+const classStudentIds = new Set(members.map(({ studentId }) => studentId));
 const ready = projects.filter((project) => {
     if (!scope.selectedClass) return false;
     const assignment = assignments.find((a) => a.projectId === project.id);
@@ -132,15 +128,12 @@ const ready = projects.filter((project) => {
     return (
         !isArchivedProject(project) &&
         (assignment
-            ? inClass ||
-              assignmentPeople.some((m) => m.assignmentId === assignment.id)
+            ? inClass || inClassAssignmentIds.has(assignment.id)
             : legacy.some(
                   (draft) =>
                       inClass ||
                       draft.allocation.some((team) =>
-                          team.studentIds.some((id) =>
-                              members.some((member) => member.studentId === id),
-                          ),
+                          team.studentIds.some((id) => classStudentIds.has(id)),
                       ),
               )) &&
         !collections.some(
@@ -221,17 +214,9 @@ const ready = projects.filter((project) => {
                         </p>
                     </div>
                     <span class="text-sm text-teal-700">
-                        {
-                            responses.filter(
-                                (r) => r.surveyId === collection.id,
-                            ).length
-                        }
-                        /
-                        {
-                            audience.filter((p) => p.surveyId === collection.id)
-                                .length
-                        }{' '}
-                        erantzun · Emaitzak →
+                        {counts.get(collection.id)?.completed ?? 0}/
+                        {counts.get(collection.id)?.total ?? 0} erantzun ·
+                        Emaitzak →
                     </span>
                 </a>
             ))}

@@ -1,4 +1,4 @@
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import {
     assessments,
     projects,
@@ -74,7 +74,216 @@ export const emptyAssessment = (): AssessmentValues => ({
     skillsSoft: {},
 });
 
-// One bulk read supplies the graph, individual reports and generation inputs.
+type Submission = Omit<
+    typeof preferenceSubmissions.$inferSelect,
+    'rawLegacyData'
+>;
+type Assessment = Omit<typeof assessments.$inferSelect, 'rawLegacyData'>;
+const kinds = ['comfort', 'preferWith', 'preferAvoid'] as const;
+
+function groupBy<T>(rows: T[], key: (row: T) => number) {
+    const groups = new Map<number, T[]>();
+    for (const row of rows) {
+        const id = key(row);
+        const group = groups.get(id) ?? [];
+        group.push(row);
+        groups.set(id, group);
+    }
+    return groups;
+}
+
+function selectPreference(
+    submissions: Submission[],
+    period: string,
+    context: ProfileContext,
+    kind?: PreferenceKind,
+    historical = false,
+) {
+    const candidates = kind
+        ? submissions.filter((row) => row.askedKinds.includes(kind))
+        : submissions;
+    if (context.surveyId)
+        return latest(
+            candidates.filter((row) => row.surveyId === context.surveyId),
+        );
+    if (historical && !context.projectId) return latest(candidates);
+    const project = context.projectId
+        ? latest(
+              candidates.filter(
+                  (row) =>
+                      row.scope === 'project' &&
+                      row.projectId === context.projectId,
+              ),
+          )
+        : undefined;
+    return (
+        project ??
+        latest(
+            candidates.filter(
+                (row) =>
+                    row.scope === 'period' && row.academicPeriod === period,
+            ),
+        )
+    );
+}
+
+function selectAssessment(history: Assessment[], context: ProfileContext) {
+    const available = history.filter(
+        (row) =>
+            activeAt(row.withdrawnAt, context.asOf) &&
+            isSkillAssessmentVersion(row.questionnaireVersion) &&
+            (!context.surveyId || row.surveyId === context.surveyId),
+    );
+    const local =
+        context.projectId && !context.surveyId
+            ? latest(
+                  available.filter(
+                      (row) => row.projectId === context.projectId,
+                  ),
+              )
+            : undefined;
+    return local ?? latest(available);
+}
+
+function assessmentValues(
+    assessment?: Assessment,
+    projectId?: number,
+): AssessmentValues {
+    const values = assessment
+        ? structuredClone(assessment.data)
+        : emptyAssessment();
+    // Motivation answers belong to the selected source project.
+    if (!projectId || assessment?.projectId !== projectId)
+        delete values.skillsSoft.motivation;
+    return values;
+}
+
+// Formation uses the same dated knowledge selection as reports without loading report history.
+export async function loadFormationProfiles(
+    db: DataSession,
+    access: TeacherAccess,
+    studentIds: number[],
+    context: { projectId: number; academicPeriod: string },
+) {
+    requireProject(access, context.projectId);
+    for (const id of studentIds) requireStudent(access, id);
+    if (!studentIds.length) return new Map<number, never>();
+    const scope = and(
+        inArray(preferenceSubmissions.studentId, studentIds),
+        eq(preferenceSubmissions.complete, true),
+        or(
+            isNull(preferenceSubmissions.withdrawnAt),
+            eq(preferenceSubmissions.withdrawnAt, ''),
+        ),
+        or(
+            and(
+                eq(preferenceSubmissions.scope, 'project'),
+                eq(preferenceSubmissions.projectId, context.projectId),
+            ),
+            and(
+                eq(preferenceSubmissions.scope, 'period'),
+                eq(
+                    preferenceSubmissions.academicPeriod,
+                    context.academicPeriod,
+                ),
+            ),
+        ),
+    );
+    const [people, assessmentRows, submissions, choices] = await Promise.all([
+        db.query.studentRecords.findMany({
+            where: inArray(studentRecords.id, studentIds),
+            columns: {
+                id: true,
+                needsReview: true,
+                termTimeTown: true,
+                termTimeTownSource: true,
+                termTimeTownUpdatedAt: true,
+            },
+        }),
+        db.query.assessments.findMany({
+            columns: { rawLegacyData: false },
+            where: and(
+                inArray(assessments.studentId, studentIds),
+                or(
+                    isNull(assessments.withdrawnAt),
+                    eq(assessments.withdrawnAt, ''),
+                ),
+            ),
+        }),
+        db.query.preferenceSubmissions.findMany({
+            columns: { rawLegacyData: false },
+            where: scope,
+        }),
+        db.query.preferenceChoices.findMany({
+            columns: { kind: true, targetStudentId: true, submissionId: true },
+            where: and(
+                inArray(preferenceChoices.targetStudentId, studentIds),
+                inArray(
+                    preferenceChoices.submissionId,
+                    db
+                        .select({ id: preferenceSubmissions.id })
+                        .from(preferenceSubmissions)
+                        .where(scope),
+                ),
+            ),
+        }),
+    ]);
+    const assessmentsByStudent = groupBy(
+        assessmentRows,
+        (row) => row.studentId,
+    );
+    const submissionsByStudent = groupBy(submissions, (row) => row.studentId);
+    const choicesBySubmission = groupBy(choices, (row) => row.submissionId);
+    return new Map(
+        people.map((person) => {
+            const assessment = selectAssessment(
+                assessmentsByStudent.get(person.id) ?? [],
+                context,
+            );
+            const own = submissionsByStudent.get(person.id) ?? [];
+            const pick = (kind?: PreferenceKind) =>
+                selectPreference(own, context.academicPeriod, context, kind);
+            const preferenceCoverage = {
+                comfort: pick('comfort'),
+                preferWith: pick('preferWith'),
+                preferAvoid: pick('preferAvoid'),
+            };
+            const targets = (kind: PreferenceKind) => {
+                const source = preferenceCoverage[kind];
+                return source
+                    ? (choicesBySubmission.get(source.id) ?? [])
+                          .filter((choice) => choice.kind === kind)
+                          .map((choice) => choice.targetStudentId)
+                    : [];
+            };
+            return [
+                person.id,
+                {
+                    person,
+                    assessment,
+                    values: assessmentValues(assessment, context.projectId),
+                    preference: pick(),
+                    preferenceCoverage,
+                    preferences: {
+                        comfort: targets('comfort'),
+                        preferWith: targets('preferWith'),
+                        preferAvoid: targets('preferAvoid'),
+                    },
+                    needsReview: kinds.some((kind) => {
+                        const source = preferenceCoverage[kind];
+                        return (
+                            !source ||
+                            source.academicPeriod !== context.academicPeriod ||
+                            source.scope !== 'project'
+                        );
+                    }),
+                },
+            ] as const;
+        }),
+    );
+}
+
+// The full profile includes history for individual student reports.
 export async function loadStudentProfiles(
     db: DataSession,
     access: TeacherAccess,
@@ -193,46 +402,28 @@ export async function loadStudentProfiles(
             activeAt(row.withdrawnAt, context.asOf) &&
             before(row.submittedAt, context.asOf),
     );
-    type Submission = (typeof submissions)[number];
-    const kinds = ['comfort', 'preferWith', 'preferAvoid'] as const;
+    const submissionsByStudent = groupBy(submissions, (row) => row.studentId);
+    const assessmentsByStudent = groupBy(
+        assessmentRows,
+        (row) => row.studentId,
+    );
+    const choicesBySubmission = groupBy(choices, (row) => row.submissionId);
     const pickPreference = (
         id: number,
         kind?: PreferenceKind,
         historical = false,
-    ) => {
-        const candidates = submissions.filter(
-            (row) =>
-                row.studentId === id &&
-                (!kind || row.askedKinds.includes(kind)),
+    ) =>
+        selectPreference(
+            submissionsByStudent.get(id) ?? [],
+            period,
+            context,
+            kind,
+            historical,
         );
-        if (context.surveyId)
-            return latest(
-                candidates.filter((row) => row.surveyId === context.surveyId),
-            );
-        if (historical && !context.projectId) return latest(candidates);
-        const project = context.projectId
-            ? latest(
-                  candidates.filter(
-                      (row) =>
-                          row.scope === 'project' &&
-                          row.projectId === context.projectId,
-                  ),
-              )
-            : undefined;
-        return (
-            project ??
-            latest(
-                candidates.filter(
-                    (row) =>
-                        row.scope === 'period' && row.academicPeriod === period,
-                ),
-            )
-        );
-    };
     const applicable = new Map<number, Submission>();
     const shown = new Map<number, Submission>();
     const shownKinds = new Map<string, Submission>();
-    for (const id of new Set(submissions.map((row) => row.studentId))) {
+    for (const id of submissionsByStudent.keys()) {
         const selected = pickPreference(id);
         if (selected) applicable.set(id, selected);
         const recorded = pickPreference(
@@ -290,42 +481,15 @@ export async function loadStudentProfiles(
     );
     return new Map(
         people.map((person) => {
-            const history = assessmentRows
-                .filter(
-                    (row) =>
-                        row.studentId === person.id &&
-                        before(row.submittedAt, context.asOf),
-                )
+            const history = (assessmentsByStudent.get(person.id) ?? [])
+                .filter((row) => before(row.submittedAt, context.asOf))
                 .sort(
                     (a, b) =>
                         timestamp(b.submittedAt) - timestamp(a.submittedAt) ||
                         b.id - a.id,
                 );
-            const available = history.filter(
-                (row) =>
-                    activeAt(row.withdrawnAt, context.asOf) &&
-                    isSkillAssessmentVersion(row.questionnaireVersion) &&
-                    (!context.surveyId || row.surveyId === context.surveyId),
-            );
-            const local = context.projectId
-                ? latest(
-                      available.filter(
-                          (row) => row.projectId === context.projectId,
-                      ),
-                  )
-                : undefined;
-            const assessment = context.surveyId
-                ? latest(available)
-                : (local ?? latest(available));
-            const values: AssessmentValues = assessment
-                ? structuredClone(assessment.data)
-                : emptyAssessment();
-            // Motivation answers are meaningful only in the selected source project.
-            if (
-                !context.projectId ||
-                assessment?.projectId !== context.projectId
-            )
-                delete values.skillsSoft.motivation;
+            const assessment = selectAssessment(history, context);
+            const values = assessmentValues(assessment, context.projectId);
             const preference = applicable.get(person.id);
             const relationships: ProfileRelationship[] = [];
             for (const choice of choices) {
@@ -430,9 +594,8 @@ export async function loadStudentProfiles(
                 )
                 .map((row) => ({
                     ...row,
-                    choices: choices
-                        .filter((choice) => choice.submissionId === row.id)
-                        .map((choice) => ({
+                    choices: (choicesBySubmission.get(row.id) ?? []).map(
+                        (choice) => ({
                             kind: choice.kind,
                             targetStudentId: names.has(choice.targetStudentId)
                                 ? choice.targetStudentId
@@ -440,7 +603,8 @@ export async function loadStudentProfiles(
                             name:
                                 names.get(choice.targetStudentId) ??
                                 'Beste klase bateko ikaslea',
-                        })),
+                        }),
+                    ),
                 }));
             return [
                 person.id,

@@ -1,3 +1,8 @@
+import { count, eq, sql } from 'drizzle-orm';
+import { classes, classMembers } from '../../db/schema';
+import { classFilter, type TeacherAccess } from './access';
+import type { AppDatabase } from './db';
+
 export interface DegreeOption { id: number; name: string }
 export interface ClassOption {
     id: number;
@@ -5,6 +10,21 @@ export interface ClassOption {
     year: number;
     degreeId: number | null;
     studentCount: number;
+}
+
+export function loadClassOptions(db: AppDatabase, access: TeacherAccess) {
+    return db
+        .select({
+            id: classes.id,
+            name: classes.name,
+            year: classes.year,
+            degreeId: classes.degreeId,
+            studentCount: count(sql`nullif(${classMembers.name}, '')`),
+        })
+        .from(classes)
+        .leftJoin(classMembers, eq(classMembers.classId, classes.id))
+        .where(classFilter(access))
+        .groupBy(classes.id);
 }
 
 // Resolve dependent selectors together so a class never leaks into another degree.

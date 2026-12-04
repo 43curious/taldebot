@@ -3,30 +3,32 @@ import Layout from '../layouts/Layout.astro';
 import StudentAccess from './StudentAccess.astro';
 import CollectionSurveyPage from './CollectionSurveyPage.astro';
 import { db } from '../lib/db';
+import type { SurveyData } from '../lib/survey';
 import {
-    codeSurveyAudience,
-    codeCollectionContext,
+    codeProjectSurveyAudience,
+    codeSurveyStudent,
 } from '../lib/surveyCollections';
 import { positiveId } from '../lib/input';
 import { studentPath, type Language } from '../lib/i18n';
 import '../styles/teacher.css';
 import '../styles/survey.css';
 interface Props {
-    accessCode: string;
+    project: SurveyData['project'];
     lang: Language;
 }
-const { accessCode, lang } = Astro.props;
-let audience: Awaited<ReturnType<typeof codeSurveyAudience>> | undefined;
-let context: Awaited<ReturnType<typeof codeCollectionContext>> | undefined;
+const { project, lang } = Astro.props;
+const accessCode = project.accessCode!;
+let audience: Awaited<ReturnType<typeof codeProjectSurveyAudience>> | undefined;
+let context: Awaited<ReturnType<typeof codeSurveyStudent>> | undefined;
 let error = '';
 try {
-    audience = await codeSurveyAudience(db, accessCode);
+    audience = await codeProjectSurveyAudience(db, project);
     if (Astro.url.searchParams.has('student'))
-        context = await codeCollectionContext(db, {
-            accessCode,
-            surveyId: audience.survey.id,
-            studentId: positiveId.parse(Astro.url.searchParams.get('student')),
-        });
+        context = await codeSurveyStudent(
+            db,
+            audience,
+            positiveId.parse(Astro.url.searchParams.get('student')),
+        );
 } catch (caught) {
     error =
         lang === 'en'
@@ -35,6 +37,9 @@ try {
               ? caught.message
               : 'Inkesta ez dago erabilgarri.';
 }
+const completed = new Set(
+    audience?.completed.map(({ studentId }) => studentId),
+);
 ---
 
 {context ? (
@@ -84,16 +89,14 @@ try {
                                 : 'Aukeratu zure izena'}
                         </option>
                         {audience.audience.map((person) => {
-                            const completed = audience!.completed.some(
-                                (p) => p.studentId === person.studentId,
-                            );
+                            const answered = completed.has(person.studentId);
                             return (
                                 <option
                                     value={person.studentId}
-                                    disabled={completed}
+                                    disabled={answered}
                                 >
                                     {person.studentName}
-                                    {completed
+                                    {answered
                                         ? lang === 'en'
                                             ? ' · Answered'
                                             : ' · Erantzunda'

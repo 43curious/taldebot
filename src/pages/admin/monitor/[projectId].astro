@@ -10,24 +10,40 @@ import {
     responses,
     confirmedAssignments,
 } from '../../../../db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, exists, getTableColumns } from 'drizzle-orm';
 import { studentStatus, trackingSummary } from '../../../lib/tracking';
 
 const pid = Number(Astro.params.projectId);
 if (!Number.isInteger(pid) || pid < 1)
     return Astro.redirect('/admin/dashboard');
-const project = await db.query.projects.findFirst({
-    where: eq(projects.id, pid),
-});
+const project = await db
+    .select({
+        ...getTableColumns(projects),
+        confirmed: exists(
+            db
+                .select({ id: confirmedAssignments.id })
+                .from(confirmedAssignments)
+                .where(eq(confirmedAssignments.projectId, pid)),
+        ).mapWith(Boolean),
+    })
+    .from(projects)
+    .where(eq(projects.id, pid))
+    .get();
 if (!project) return Astro.redirect('/admin/dashboard');
-const confirmed = await db.query.confirmedAssignments.findFirst({
-    where: eq(confirmedAssignments.projectId, pid),
-    columns: { id: true },
-});
-const allStudents = await db.query.students.findMany({
-    where: eq(students.projectId, pid),
-    orderBy: (students, { asc }) => [asc(students.name)],
-});
+const [allStudents, responseEntries] = await Promise.all([
+    db.query.students.findMany({
+        where: eq(students.projectId, pid),
+        orderBy: (students, { asc }) => [asc(students.name)],
+    }),
+    db
+        .select({
+            studentId: responses.studentId,
+            entryProvenance: responses.entryProvenance,
+            completedAt: responses.completedAt,
+        })
+        .from(responses)
+        .where(eq(responses.projectId, pid)),
+]);
 const summary = trackingSummary(allStudents);
 const search = (Astro.url.searchParams.get('q') || '').trim();
 const requestedStatus = Astro.url.searchParams.get('status') || 'all';
@@ -57,14 +73,6 @@ const pendingEmails = [
 const missingEmails = allStudents.filter(
     (student) => studentStatus(student) === 'pending' && !student.email,
 ).length;
-const responseEntries = await db
-    .select({
-        studentId: responses.studentId,
-        entryProvenance: responses.entryProvenance,
-        completedAt: responses.completedAt,
-    })
-    .from(responses)
-    .where(eq(responses.projectId, pid));
 const entryByParticipant = new Map(
     responseEntries.map((row) => [row.studentId, row]),
 );
@@ -112,7 +120,7 @@ const filterUrl = (nextStatus: string) =>
                 </p>
             </div>
             <div class="teacher-toolbar">
-                {confirmed && (
+                {project.confirmed && (
                     <a
                         href={`/admin/teams/${pid}/reflection`}
                         class="teacher-button"

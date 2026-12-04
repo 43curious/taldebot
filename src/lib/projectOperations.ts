@@ -9,7 +9,8 @@ import {
     preferenceSubmissions,
 } from '../../db/schema';
 import type { AppDatabase } from './db';
-import { resolveStudent, academicPeriod } from './studentIdentity';
+import { resolveStudents, academicPeriod } from './studentIdentity';
+import { rowBatches } from './dbBatches';
 import { saveKnowledge, consumeRequest } from './studentUpdates';
 import { currentTeacher, requireProject, requireStudent } from './access';
 import type { TeacherAccess } from './access';
@@ -81,8 +82,10 @@ export async function createProject(
             })
             .returning();
         const identities = new Set<number>();
-        for (const participant of participants) {
-            const person = await resolveStudent(tx, participant, access);
+        const people = await resolveStudents(tx, participants, access);
+        const additions: (typeof students.$inferInsert)[] = [];
+        for (const [index, person] of people.entries()) {
+            const participant = participants[index];
             // Deduplicate explicit roster IDs; repeated typed names still need review.
             if (identities.has(person.id)) {
                 if (
@@ -95,13 +98,15 @@ export async function createProject(
                 );
             }
             identities.add(person.id);
-            await tx.insert(students).values({
+            additions.push({
                 projectId: project.id,
                 studentRecordId: person.id,
                 name: person.name,
                 email: person.email,
             });
         }
+        for (const batch of rowBatches(additions))
+            await tx.insert(students).values(batch);
         return project;
     });
 }

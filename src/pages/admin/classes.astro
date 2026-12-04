@@ -4,11 +4,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import ClassWorkspaceHeader from '../../components/ClassWorkspaceHeader.astro';
 import ClassWorkspaceNav from '../../components/ClassWorkspaceNav.astro';
 import StudentAssessmentCharts from '../../components/StudentAssessmentCharts.astro';
-import { selectClassScope } from '../../lib/classSelection';
+import { loadClassOptions, selectClassScope } from '../../lib/classSelection';
 import { studentProjectAssessments } from '../../lib/studentAssessmentHistory';
 import { db } from '../../lib/db';
 import { classMembers, classes, degrees } from '../../../db/schema';
-import { asc, eq, and, inArray } from 'drizzle-orm';
+import { asc, eq, and, inArray, sql } from 'drizzle-orm';
 import { prepareRosterImport } from '../../lib/roster';
 import {
     academicPeriod,
@@ -286,42 +286,58 @@ const draft = (
     return String(submitted.get(key) || '');
 };
 
-const allDegrees = await db
-    .select()
-    .from(degrees)
-    .where(
-        isMaster(access)
-            ? undefined
-            : inArray(degrees.id, [...access.degreeIds]),
-    )
-    .orderBy(asc(degrees.name));
-const rows = await db
-    .select({
-        classId: classes.id,
-        className: classes.name,
-        year: classes.year,
-        degreeId: classes.degreeId,
-        degreeName: degrees.name,
-        memberId: classMembers.id,
-        memberName: classMembers.name,
-        studentRecordId: classMembers.studentRecordId,
-        notesAuthorId: classMembers.notesAuthorId,
-        memberEmail: classMembers.email,
-        division: classMembers.division,
-        tutor: classMembers.tutor,
-        academicStatus: classMembers.academicStatus,
-        notes: classMembers.notes,
-    })
-    .from(classes)
-    .leftJoin(degrees, eq(classes.degreeId, degrees.id))
-    .leftJoin(classMembers, eq(classMembers.classId, classes.id))
-    .where(classFilter(access))
-    .orderBy(
-        asc(degrees.name),
-        asc(classes.year),
-        asc(classes.name),
-        asc(classMembers.name),
-    );
+const [allDegrees, browseOptions] = await Promise.all([
+    db
+        .select()
+        .from(degrees)
+        .where(
+            isMaster(access)
+                ? undefined
+                : inArray(degrees.id, [...access.degreeIds]),
+        )
+        .orderBy(asc(degrees.name)),
+    editing ? undefined : loadClassOptions(db, access),
+]);
+const browseScope =
+    browseOptions &&
+    selectClassScope(allDegrees, browseOptions, Astro.url.searchParams);
+const browseClassId = browseScope?.selectedClass?.id;
+const rows =
+    !editing && browseClassId === undefined
+        ? []
+        : await db
+              .select({
+                  classId: classes.id,
+                  className: classes.name,
+                  year: classes.year,
+                  degreeId: classes.degreeId,
+                  degreeName: degrees.name,
+                  memberId: classMembers.id,
+                  memberName: classMembers.name,
+                  studentRecordId: classMembers.studentRecordId,
+                  notesAuthorId: editing
+                      ? classMembers.notesAuthorId
+                      : sql<null>`null`,
+                  memberEmail: classMembers.email,
+                  division: classMembers.division,
+                  tutor: classMembers.tutor,
+                  academicStatus: classMembers.academicStatus,
+                  notes: editing ? classMembers.notes : sql<null>`null`,
+              })
+              .from(classes)
+              .leftJoin(degrees, eq(classes.degreeId, degrees.id))
+              .leftJoin(classMembers, eq(classMembers.classId, classes.id))
+              .where(
+                  browseClassId === undefined
+                      ? classFilter(access)
+                      : eq(classes.id, browseClassId),
+              )
+              .orderBy(
+                  asc(degrees.name),
+                  asc(classes.year),
+                  asc(classes.name),
+                  asc(classMembers.name),
+              );
 
 type ClassGroup = {
     id: number;
@@ -372,14 +388,16 @@ for (const row of rows) {
     groups.set(row.classId, group);
 }
 const allGroups = Array.from(groups.values());
-const classScope = selectClassScope(
-    allDegrees,
-    allGroups.map((group) => ({
-        ...group,
-        studentCount: group.students.length,
-    })),
-    Astro.url.searchParams,
-);
+const classScope =
+    browseScope ??
+    selectClassScope(
+        allDegrees,
+        allGroups.map((group) => ({
+            ...group,
+            studentCount: group.students.length,
+        })),
+        Astro.url.searchParams,
+    );
 const degreeFilter = editing ? selectedDegree : classScope.degree;
 const studentCount = allGroups.reduce(
     (count, group) => count + group.students.length,

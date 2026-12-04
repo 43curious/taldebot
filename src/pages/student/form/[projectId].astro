@@ -15,11 +15,8 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Referrer-Policy', 'no-referrer');
 ---
 
-{result.data.project.surveySettings?.activeSurveyId ? (
-    <CodeProjectSurvey
-        accessCode={result.data.project.accessCode!}
-        lang={lang}
-    />
+{result.kind === 'collection' ? (
+    <CodeProjectSurvey project={result.project} lang={lang} />
 ) : !result.invalid ? (
     <StudentSurvey
         {...result.data}

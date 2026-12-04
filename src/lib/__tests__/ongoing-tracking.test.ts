@@ -6,6 +6,7 @@ import { teachingAccess, requireStudent, requireProject } from '../access';
 import {
     resolveStudent,
     enrollStudent,
+    importStudents,
     enrollExistingStudent,
     moveStudent,
     endEnrollment,
@@ -13,7 +14,11 @@ import {
 } from '../studentIdentity';
 import { createProject } from '../projectOperations';
 import { projectSchema } from '../input';
-import { loadStudentProfiles, emptyAssessment } from '../studentProfiles';
+import {
+    loadStudentProfiles,
+    loadFormationProfiles,
+    emptyAssessment,
+} from '../studentProfiles';
 import {
     saveKnowledge,
     issueUpdateRequest,
@@ -251,6 +256,82 @@ async function setup() {
         project,
     };
 }
+it('batches a roster import across write batches and reuses an existing membership by alias', async () => {
+    const s = await setup();
+    await updateStudentIdentity(
+        s.db,
+        s.people[0].id,
+        'Ane Updated',
+        'new@example.com',
+    );
+    const additions = Array.from({ length: 104 }, (_, index) => ({
+        name: `Import ${index}`,
+        email: index % 2 ? `import-${index}@example.com` : null,
+    }));
+    fixture.clearQueryCount();
+    const memberships = await importStudents(s.db, s.access, s.groups[0].id, [
+        { name: 'Ane', email: 'ANE@example.com' },
+        ...additions,
+        { name: additions[1].name, email: null },
+    ]);
+    expect(fixture.queryCount()).toBeLessThan(20);
+    expect(memberships[0].studentRecordId).toBe(s.people[0].id);
+    expect(memberships.slice(1, -1).map(({ name }) => name)).toEqual(
+        additions.map(({ name }) => name),
+    );
+    expect(memberships.at(-1)?.id).toBe(memberships[2].id);
+    expect(await s.db.query.enrollments.findMany()).toHaveLength(108);
+});
+
+it('uses a project answer for each asked kind and period knowledge for the other formation inputs', async () => {
+    const s = await setup();
+    const [student, peer, other] = s.people;
+    const period = '2026-2027';
+    await saveKnowledge(s.db, {
+        studentId: student.id,
+        assessment: {
+            ...emptyAssessment(),
+            skillsSoft: { motivation: 9, teamwork: 7 },
+        },
+        preferences: {
+            comfort: [peer.id],
+            preferWith: [other.id],
+            preferAvoid: [],
+        },
+        source: 'independent-update',
+        scope: 'period',
+        academicPeriod: period,
+    });
+    await saveKnowledge(s.db, {
+        studentId: student.id,
+        preferences: { comfort: [], preferWith: [], preferAvoid: [] },
+        askedKinds: ['preferWith'],
+        source: 'project-survey',
+        scope: 'project',
+        projectId: s.project.id,
+        academicPeriod: period,
+    });
+    const profile = (
+        await loadFormationProfiles(
+            s.db,
+            s.access,
+            s.people.map(({ id }) => id),
+            {
+                projectId: s.project.id,
+                academicPeriod: period,
+            },
+        )
+    ).get(student.id)!;
+    expect(profile.preferences).toEqual({
+        comfort: [peer.id],
+        preferWith: [],
+        preferAvoid: [],
+    });
+    expect(profile.preferenceCoverage.comfort?.scope).toBe('period');
+    expect(profile.preferenceCoverage.preferWith?.projectId).toBe(s.project.id);
+    expect(profile.values.skillsSoft).toEqual({ teamwork: 7 });
+});
+
 it('loads scoped preferences and confirmed peers within the graph query budget', async () => {
     const s = await setup();
     await saveKnowledge(s.db, {

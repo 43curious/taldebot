@@ -46,11 +46,10 @@ export async function loadDashboard(db: AppDatabase, access?: TeacherAccess) {
     });
 }
 
-export async function loadSurveyProgress(db: AppDatabase, ids: number[]) {
-    const [surveys, audience, completed] = await Promise.all([
-        db.query.surveyCollections.findMany({
-            where: inArray(surveyCollections.id, ids),
-        }),
+export async function loadSurveyCounts(db: AppDatabase, ids: number[]) {
+    if (!ids.length)
+        return new Map<number, { total: number; completed: number }>();
+    const [audience, completed] = await Promise.all([
         db
             .select({ surveyId: surveyParticipants.surveyId, total: count() })
             .from(surveyParticipants)
@@ -62,17 +61,46 @@ export async function loadSurveyProgress(db: AppDatabase, ids: number[]) {
             .where(inArray(surveyResponses.surveyId, ids))
             .groupBy(surveyResponses.surveyId),
     ]);
+    const byAudience = new Map(
+        audience.map(({ surveyId, total }) => [surveyId, total]),
+    );
+    const byCompleted = new Map(
+        completed.map(({ surveyId, total }) => [surveyId, total]),
+    );
+    return new Map(
+        ids.map((id) => [
+            id,
+            {
+                total: byAudience.get(id) ?? 0,
+                completed: byCompleted.get(id) ?? 0,
+            },
+        ]),
+    );
+}
+
+export async function loadSurveyProgress(db: AppDatabase, ids: number[]) {
+    if (!ids.length)
+        return new Map<
+            number,
+            {
+                survey: typeof surveyCollections.$inferSelect;
+                total: number;
+                completed: number;
+            }
+        >();
+    const [surveys, counts] = await Promise.all([
+        db.query.surveyCollections.findMany({
+            where: inArray(surveyCollections.id, ids),
+        }),
+        loadSurveyCounts(db, ids),
+    ]);
     return new Map(
         surveys.map((survey) => [
             survey.id,
             {
                 survey,
-                total:
-                    audience.find((row) => row.surveyId === survey.id)?.total ??
-                    0,
-                completed:
-                    completed.find((row) => row.surveyId === survey.id)
-                        ?.total ?? 0,
+                total: counts.get(survey.id)?.total ?? 0,
+                completed: counts.get(survey.id)?.completed ?? 0,
             },
         ]),
     );

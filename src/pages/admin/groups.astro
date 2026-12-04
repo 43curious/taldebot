@@ -11,8 +11,8 @@ import {
     confirmedAssignments,
 } from '../../../db/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { classFilter, isMaster, canReadProject } from '../../lib/access';
-import { selectClassScope } from '../../lib/classSelection';
+import { isMaster, canReadProject } from '../../lib/access';
+import { loadClassOptions, selectClassScope } from '../../lib/classSelection';
 import {
     saveClassGroup,
     archiveClassGroup,
@@ -82,43 +82,30 @@ const [allDegrees, allClasses] = await Promise.all([
             : inArray(degrees.id, [...access.degreeIds]),
         orderBy: (row, { asc }) => [asc(row.name)],
     }),
-    db.query.classes.findMany({
-        where: classFilter(access),
-        orderBy: (row, { asc }) => [asc(row.year), asc(row.name)],
-    }),
+    loadClassOptions(db, access),
 ]);
-const roster = await db.query.classMembers.findMany({
-    where: inArray(
-        classMembers.classId,
-        allClasses.map((row) => row.id),
-    ),
-    orderBy: (row, { asc }) => [asc(row.name)],
-});
-const scope = selectClassScope(
-    allDegrees,
-    allClasses.map((row) => ({
-        ...row,
-        studentCount: roster.filter((member) => member.classId === row.id)
-            .length,
-    })),
-    Astro.url.searchParams,
-);
+const scope = selectClassScope(allDegrees, allClasses, Astro.url.searchParams);
 const classId = scope.selectedClass?.id;
-const currentRoster = roster.filter((row) => row.classId === classId);
+const [currentRoster, groups] = classId
+    ? await Promise.all([
+          db.query.classMembers.findMany({
+              where: eq(classMembers.classId, classId),
+              orderBy: (row, { asc }) => [asc(row.name)],
+          }),
+          db.query.classGroups.findMany({
+              where: and(
+                  eq(classGroups.classId, classId),
+                  isNull(classGroups.archivedAt),
+              ),
+              orderBy: (row, { asc }) => [asc(row.moduleName), asc(row.name)],
+          }),
+      ])
+    : [[], []];
 const currentIds = new Set(
     currentRoster.flatMap((row) =>
         row.studentRecordId ? [row.studentRecordId] : [],
     ),
 );
-const groups = classId
-    ? await db.query.classGroups.findMany({
-          where: and(
-              eq(classGroups.classId, classId),
-              isNull(classGroups.archivedAt),
-          ),
-          orderBy: (row, { asc }) => [asc(row.moduleName), asc(row.name)],
-      })
-    : [];
 const selected = groups.find((row) => row.id === selectedId);
 const memberships = groups.length
     ? await db.query.classGroupMembers.findMany({
