@@ -4,20 +4,16 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import { db } from '../../lib/db';
-import {
-    classes,
-    degrees,
-    classGroups,
-    questionnaires,
-    questionnaireVersions,
-    surveyCollections,
-} from '../../../db/schema';
-import { and, eq, inArray, notInArray, isNull, asc, desc } from 'drizzle-orm';
+import { classes, degrees, classGroups } from '../../../db/schema';
+import { and, eq, inArray, isNull, asc } from 'drizzle-orm';
 import { classFilter, projectFilter, isMaster } from '../../lib/access';
 import { selectClassScope } from '../../lib/classSelection';
 import { academicPeriod } from '../../lib/studentIdentity';
-import { launchSurvey, surveyVisibility } from '../../lib/surveyCollections';
-import { loadSurveyCounts } from '../../lib/projectData';
+import { launchSurvey } from '../../lib/surveyCollections';
+import {
+    launchablePreparationVersions,
+    loadSurveyCards,
+} from '../../lib/surveyIndex';
 const access = Astro.locals.teacherAccess;
 let error = '',
     submitted: FormData | undefined;
@@ -43,7 +39,7 @@ if (Astro.request.method === 'POST')
                 ? caught.message
                 : 'Ezin izan da inkesta sortu.';
     }
-const [allDegrees, allClasses, versions, projectOptions] = await Promise.all([
+const [allDegrees, allClasses, latest, projectOptions] = await Promise.all([
     db.query.degrees.findMany({
         where: isMaster(access)
             ? undefined
@@ -54,41 +50,7 @@ const [allDegrees, allClasses, versions, projectOptions] = await Promise.all([
         where: classFilter(access),
         orderBy: [asc(classes.year), asc(classes.name)],
     }),
-    db
-        .select({
-            id: questionnaireVersions.id,
-            questionnaireId: questionnaires.id,
-            name: questionnaires.name,
-            version: questionnaireVersions.version,
-            questions: questionnaireVersions.questions,
-        })
-        .from(questionnaireVersions)
-        .innerJoin(
-            questionnaires,
-            eq(questionnaires.id, questionnaireVersions.questionnaireId),
-        )
-        .where(
-            and(
-                isMaster(access)
-                    ? undefined
-                    : eq(questionnaires.createdBy, access.actor.id),
-                notInArray(
-                    questionnaires.id,
-                    db
-                        .select({ id: questionnaireVersions.questionnaireId })
-                        .from(questionnaireVersions)
-                        .innerJoin(
-                            surveyCollections,
-                            eq(
-                                surveyCollections.versionId,
-                                questionnaireVersions.id,
-                            ),
-                        )
-                        .where(eq(surveyCollections.kind, 'reflection')),
-                ),
-            ),
-        )
-        .orderBy(desc(questionnaireVersions.version)),
+    launchablePreparationVersions(db, access),
     db.query.projects.findMany({
         where: projectFilter(access),
         columns: { id: true, name: true, archivedAt: true, status: true },
@@ -108,30 +70,11 @@ const [groupOptions, surveys] = await Promise.all([
               ),
           })
         : [],
-    db.query.surveyCollections.findMany({
-        where: and(
-            surveyVisibility(db, access),
-            Astro.url.searchParams.has('all')
-                ? undefined
-                : scope.selectedClass
-                  ? eq(surveyCollections.classId, scope.selectedClass.id)
-                  : inArray(surveyCollections.id, []),
-        ),
-        orderBy: desc(surveyCollections.launchedAt),
+    loadSurveyCards(db, access, {
+        classId: scope.selectedClass?.id,
+        all: Astro.url.searchParams.has('all'),
     }),
 ]);
-const counts = await loadSurveyCounts(
-    db,
-    surveys.map(({ id }) => id),
-);
-const latest = [
-    ...new Map(
-        [...versions]
-            .filter((v) => !v.questions.some((q) => q.type === 'agreement'))
-            .reverse()
-            .map((v) => [v.questionnaireId, v]),
-    ).values(),
-];
 const value = (key: string, fallback = '') =>
     String(submitted?.get(key) ?? fallback);
 ---
@@ -349,8 +292,7 @@ const value = (key: string, fallback = '') =>
                         </p>
                     </div>
                     <span class="text-sm text-teal-700">
-                        {counts.get(survey.id)?.completed ?? 0} /{' '}
-                        {counts.get(survey.id)?.total ?? 0} erantzun →
+                        {survey.completed} / {survey.total} erantzun →
                     </span>
                 </a>
             ))}

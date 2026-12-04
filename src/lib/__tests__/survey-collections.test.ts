@@ -6,6 +6,8 @@ import { teachingAccess } from '../access';
 import { resolveStudent, enrollStudent } from '../studentIdentity';
 import { saveClassGroup } from '../classGroups';
 import { standardQuestions } from '../questionnaires';
+import { reflectionQuestions } from '../reflectionQuestionnaire';
+import { launchablePreparationVersions, loadSurveyCards } from '../surveyIndex';
 import {
     saveQuestionnaire,
     launchSurvey,
@@ -233,8 +235,23 @@ it('lists teacher-visible collections through the graph query without leaking re
             where: surveyVisibility(s.db, access),
         });
     expect((await visible()).map((row) => row.id)).toContain(id);
+    f.clearQueryCount();
+    expect(await loadSurveyCards(s.db, access, { classId: s.classes[0].id })).toMatchObject([
+        { id, total: s.people.length, completed: 0 },
+    ]);
+    expect(f.queryCount()).toBe(1);
+    await s.db.insert(schema.questionnaireVersions).values({
+        questionnaireId: s.definition.questionnaireId,
+        version: 2,
+        questions: reflectionQuestions(),
+        createdAt: '2026-12-01',
+    });
+    expect(await launchablePreparationVersions(s.db, access)).toMatchObject([
+        { id: s.definition.versionId, version: 1 },
+    ]);
     access.studentIds.delete(s.people[0].id);
     expect(await visible()).toEqual([]);
+    expect(await loadSurveyCards(s.db, access, { all: true })).toEqual([]);
 });
 it('edits unused drafts, freezes launched versions and deduplicates overlapping current groups across simultaneous enrollments', async () => {
     const s = await setup();
