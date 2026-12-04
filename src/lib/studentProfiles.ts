@@ -385,6 +385,15 @@ export async function loadStudentProfiles(
             ),
         }),
         db.query.confirmedAssignments.findMany({
+            columns: {
+                id: true,
+                projectId: true,
+                projectName: true,
+                revision: true,
+                confirmedAt: true,
+                supersededAt: true,
+                allocation: true,
+            },
             where: inArray(
                 confirmedAssignments.id,
                 db
@@ -487,13 +496,17 @@ export async function loadStudentProfiles(
     for (const row of assignmentRows)
         for (const team of row.allocation)
             for (const id of team.studentIds) peerIds.add(id);
-    const peers = await db.query.studentRecords.findMany({
-        where: inArray(
-            studentRecords.id,
-            [...peerIds].filter((id) => canReadStudent(access, id)),
-        ),
-    });
-    const names = new Map(peers.map((person) => [person.id, person.name]));
+    const names = new Map(people.map(({ id, name }) => [id, name]));
+    const otherIds = [...peerIds].filter(
+        (id) => !names.has(id) && canReadStudent(access, id),
+    );
+    if (otherIds.length) {
+        const peers = await db.query.studentRecords.findMany({
+            where: inArray(studentRecords.id, otherIds),
+            columns: { id: true, name: true },
+        });
+        for (const { id, name } of peers) names.set(id, name);
+    }
     const submissionById = new Map(submissions.map((row) => [row.id, row]));
     const activeRules = rules.filter(
         (row) =>

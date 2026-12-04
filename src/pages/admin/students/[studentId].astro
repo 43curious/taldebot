@@ -6,7 +6,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { entryLabel } from '../../../lib/entryProvenance';
 import { db } from '../../../lib/db';
 import { z } from 'zod';
-import { loadStudentProfiles } from '../../../lib/studentProfiles';
+import { loadStudentProfilePage } from '../../../lib/studentProfilePage';
 import {
     knowledgeSourceLabel,
     projectSourceLabel,
@@ -16,12 +16,7 @@ import {
     academicPeriod,
     updateStudentIdentity,
 } from '../../../lib/studentIdentity';
-import {
-    requireStudent,
-    studentFilter,
-    isMaster,
-    projectFilter,
-} from '../../../lib/access';
+import { requireStudent, isMaster } from '../../../lib/access';
 import { addRestriction, withdrawRestriction } from '../../../lib/pairingRules';
 import { positiveId } from '../../../lib/input';
 import { updateStudentLocation } from '../../../lib/studentLocations';
@@ -29,11 +24,15 @@ import { requireSurvey } from '../../../lib/surveyCollections';
 const id = Number(Astro.params.studentId);
 const access = Astro.locals.teacherAccess;
 requireStudent(access, id);
-const reflections = await studentReflections(db, access, id);
+const editing = Astro.request.method === 'POST';
+// Recheck current responsibility before processing profile edits.
+const preloadedReflections = editing
+    ? await studentReflections(db, access, id)
+    : undefined;
 let error = '';
 let feedback = '';
 let submitted: FormData | null = null;
-if (Astro.request.method === 'POST') {
+if (editing) {
     try {
         const form = await Astro.request.formData();
         submitted = form;
@@ -123,23 +122,21 @@ if (Astro.url.searchParams.get('survey')) {
     projectId = selectedSurvey.survey.projectId ?? undefined;
 }
 const historical = !selectedSurvey && !projectId && projectParam !== 'current';
-const profile = (
-    await loadStudentProfiles(db, access, [id], {
-        asOf,
-        projectId,
-        surveyId: selectedSurvey?.survey.id,
-        academicPeriod: selectedSurvey?.survey.academicPeriod,
-        relationshipView: historical ? 'latest-recorded' : undefined,
-    })
-).get(id);
+const { profile, reflections, peers, contextProjects } =
+    await loadStudentProfilePage(
+        db,
+        access,
+        id,
+        {
+            asOf,
+            projectId,
+            surveyId: selectedSurvey?.survey.id,
+            academicPeriod: selectedSurvey?.survey.academicPeriod,
+            relationshipView: historical ? 'latest-recorded' : undefined,
+        },
+        preloadedReflections,
+    );
 if (!profile) return Astro.redirect('/admin/classes');
-const peers = await db.query.studentRecords.findMany({
-    where: studentFilter(access),
-    orderBy: (row, { asc }) => [asc(row.name)],
-});
-const contextProjects = await db.query.projects.findMany({
-    where: projectFilter(access),
-});
 const labels = {
     comfort: 'Konfort-zona',
     preferWith: 'Elkarlana',
