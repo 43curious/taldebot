@@ -22,6 +22,9 @@ const teams = survey.assignmentSnapshot
           responses,
       )
     : [];
+const hasSkills = version.questions.some(
+    (question) => question.type === 'skill',
+);
 const score = (value: number | null) =>
     value === null
         ? '—'
@@ -222,94 +225,105 @@ const signed = (value: number | null) =>
                     </tfoot>
                 </table>
             </div>
-            <details class="mt-5">
-                <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-700">
-                    Gaitasunen bilakaera · hasiera eta amaiera
-                </summary>
-                <p class="my-3 text-sm leading-relaxed text-slate-500">
-                    Modulu honetako hasierako autoebaluazioa eta amaierakoa
-                    alderatzen dira, 1–10 eskalan. Alde positiboak ikasleak
-                    hautemandako hobekuntza adierazten du. Hasierako daturik
-                    gabe ez da bilakaerarik kalkulatzen.
-                </p>
-                <div class="divide-y divide-slate-100">
-                    {team.members.map((member) => (
-                        <details class="py-2">
-                            <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium">
-                                {member.studentName}
-                            </summary>
-                            {member.initialAssessment?.submittedAt && (
-                                <p class="mb-3 text-xs text-slate-500">
-                                    Hasierako erantzuna:{' '}
-                                    {new Date(
-                                        member.initialAssessment.submittedAt,
-                                    ).toLocaleDateString('eu-ES')}
-                                </p>
-                            )}
-                            {member.progress.length ? (
-                                <div class="overflow-x-auto">
-                                    <table class="w-full text-left text-sm">
-                                        <thead>
-                                            <tr class="border-b border-slate-200 text-slate-500">
-                                                <th
-                                                    scope="col"
-                                                    class="py-2 pr-3 font-medium"
-                                                >
-                                                    Gaitasuna
-                                                </th>
-                                                <th
-                                                    scope="col"
-                                                    class="p-2 font-medium"
-                                                >
-                                                    Hasiera
-                                                </th>
-                                                <th
-                                                    scope="col"
-                                                    class="p-2 font-medium"
-                                                >
-                                                    Amaiera
-                                                </th>
-                                                <th
-                                                    scope="col"
-                                                    class="p-2 font-medium"
-                                                >
-                                                    Bilakaera
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {member.progress.map((skill) => (
-                                                <tr class="border-b border-slate-100">
+            {hasSkills && (
+                <details class="mt-5">
+                    <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-700">
+                        Gaitasunen bilakaera · hasiera eta amaiera
+                    </summary>
+                    <p class="my-3 text-sm leading-relaxed text-slate-500">
+                        Modulu honetako hasierako autoebaluazioa eta amaierakoa
+                        alderatzen dira, 1–10 eskalan. Alde positiboak ikasleak
+                        hautemandako hobekuntza adierazten du. Hasierako daturik
+                        gabe ez da bilakaerarik kalkulatzen.
+                    </p>
+                    <div class="divide-y divide-slate-100">
+                        {team.members.map((member) => (
+                            <details class="py-2">
+                                <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+                                    {member.studentName}
+                                </summary>
+                                {member.initialAssessment?.submittedAt && (
+                                    <p class="mb-3 text-xs text-slate-500">
+                                        Hasierako erantzuna:{' '}
+                                        {new Date(
+                                            member.initialAssessment
+                                                .submittedAt,
+                                        ).toLocaleDateString('eu-ES')}
+                                    </p>
+                                )}
+                                {member.progress.length ? (
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-left text-sm">
+                                            <thead>
+                                                <tr class="border-b border-slate-200 text-slate-500">
                                                     <th
-                                                        scope="row"
-                                                        class="py-3 pr-3 font-normal"
+                                                        scope="col"
+                                                        class="py-2 pr-3 font-medium"
                                                     >
-                                                        {skill.label}
+                                                        Gaitasuna
                                                     </th>
-                                                    <td class="p-2">
-                                                        {score(skill.initial)}
-                                                    </td>
-                                                    <td class="p-2">
-                                                        {score(skill.final)}
-                                                    </td>
-                                                    <td class="p-2 font-medium">
-                                                        {signed(skill.change)}
-                                                    </td>
+                                                    <th
+                                                        scope="col"
+                                                        class="p-2 font-medium"
+                                                    >
+                                                        Hasiera
+                                                    </th>
+                                                    <th
+                                                        scope="col"
+                                                        class="p-2 font-medium"
+                                                    >
+                                                        Amaiera
+                                                    </th>
+                                                    <th
+                                                        scope="col"
+                                                        class="p-2 font-medium"
+                                                    >
+                                                        Bilakaera
+                                                    </th>
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            ) : (
-                                <p class="py-3 text-sm text-slate-500">
-                                    Ez da gaitasun-galderarik egin ebaluazio
-                                    honetan.
-                                </p>
-                            )}
-                        </details>
-                    ))}
-                </div>
-            </details>
+                                            </thead>
+                                            <tbody>
+                                                {member.progress.map(
+                                                    (skill) => (
+                                                        <tr class="border-b border-slate-100">
+                                                            <th
+                                                                scope="row"
+                                                                class="py-3 pr-3 font-normal"
+                                                            >
+                                                                {skill.label}
+                                                            </th>
+                                                            <td class="p-2">
+                                                                {score(
+                                                                    skill.initial,
+                                                                )}
+                                                            </td>
+                                                            <td class="p-2">
+                                                                {score(
+                                                                    skill.final,
+                                                                )}
+                                                            </td>
+                                                            <td class="p-2 font-medium">
+                                                                {signed(
+                                                                    skill.change,
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ),
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <p class="py-3 text-sm text-slate-500">
+                                        Ez da gaitasun-galderarik egin ebaluazio
+                                        honetan.
+                                    </p>
+                                )}
+                            </details>
+                        ))}
+                    </div>
+                </details>
+            )}
             <details class="mt-2">
                 <summary class="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">
                     Jatorrizko erantzunak eta jarraipena

@@ -1,0 +1,171 @@
+---
+export const prerender = false;
+import { randomUUID } from 'node:crypto';
+import { asc, inArray } from 'drizzle-orm';
+import { degrees } from '../../../../db/schema';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import ClassSelector from '../../../components/ClassSelector.astro';
+import { isMaster } from '../../../lib/access';
+import {
+    loadClassOptions,
+    selectClassScope,
+} from '../../../lib/classSelection';
+import { db } from '../../../lib/db';
+import { InputError } from '../../../lib/input';
+import {
+    createTeamEvaluation,
+    evaluationRoster,
+} from '../../../lib/teamEvaluation';
+
+const access = Astro.locals.teacherAccess;
+let submitted: FormData | undefined;
+let error = '';
+let errorStatus = 400;
+
+if (Astro.request.method === 'POST') {
+    try {
+        submitted = await Astro.request.formData();
+        const members = [...submitted].flatMap(([field, value]) =>
+            field.startsWith('team-') &&
+            typeof value === 'string' &&
+            value.trim()
+                ? [
+                      {
+                          studentId: Number(field.slice(5)),
+                          teamNumber: Number(value),
+                      },
+                  ]
+                : [],
+        );
+        const surveyId = await createTeamEvaluation(db, access, {
+            classId: Number(submitted.get('classId')),
+            name: String(submitted.get('name') ?? ''),
+            launchKey: String(submitted.get('launchKey') ?? ''),
+            members,
+        });
+        return Astro.redirect(`/admin/surveys/${surveyId}`, 303);
+    } catch (caught) {
+        if (caught instanceof InputError) {
+            error = caught.message;
+            errorStatus = caught.status;
+        } else {
+            error = 'Ezin izan da ebaluazioa ireki. Saiatu berriro.';
+            errorStatus = 500;
+            console.error(caught);
+        }
+    }
+}
+
+const [allDegrees, options] = await Promise.all([
+    db
+        .select()
+        .from(degrees)
+        .where(
+            isMaster(access)
+                ? undefined
+                : inArray(degrees.id, [...access.degreeIds]),
+        )
+        .orderBy(asc(degrees.name)),
+    loadClassOptions(db, access),
+]);
+const params = new URLSearchParams(Astro.url.searchParams);
+const submittedClass = options.find(
+    ({ id }) => String(id) === submitted?.get('classId'),
+);
+if (submittedClass) {
+    params.delete('degree');
+    params.set('class', String(submittedClass.id));
+}
+const scope = selectClassScope(allDegrees, options, params);
+const classId = scope.selectedClass?.id;
+const roster = classId ? await evaluationRoster(db, access, classId) : [];
+const launchKey = String(submitted?.get('launchKey') || randomUUID());
+const back = new URLSearchParams({ degree: scope.degree });
+if (classId) back.set('class', String(classId));
+if (error) Astro.response.status = errorStatus;
+---
+
+<AdminLayout title="Taldeen ebaluazio berria">
+    <section class="teacher-page">
+        <a
+            href={`/admin/reflections?${back}`}
+            class="mb-4 inline-flex min-h-11 items-center text-sm text-slate-500"
+        >
+            ← Balorazioak
+        </a>
+        <h1>Taldeen ebaluazio berria</h1>
+        <p class="mb-5 mt-2 text-sm text-slate-600">
+            Erabili lehendik osatutako taldeak auto- eta koebaluazioa
+            irekitzeko.
+        </p>
+        <ClassSelector degrees={allDegrees} scope={scope} />
+        {error && (
+            <p role="alert" class="mb-4 text-sm text-red-700">
+                {error}
+            </p>
+        )}
+        {classId && roster.length ? (
+            <form method="POST" class="teacher-panel max-w-3xl p-4 sm:p-5">
+                <input type="hidden" name="classId" value={classId} />
+                <input type="hidden" name="launchKey" value={launchKey} />
+                <label class="teacher-label max-w-md">
+                    Ebaluazioaren izena
+                    <input
+                        name="name"
+                        required
+                        maxlength="120"
+                        value={String(submitted?.get('name') ?? '')}
+                    />
+                </label>
+                <p
+                    id="team-number-help"
+                    class="mb-3 mt-4 text-sm text-slate-600"
+                >
+                    Idatzi ikasle bakoitzaren talde-zenbakia. Utzi hutsik
+                    ebaluazioan parte hartuko ez badu.
+                </p>
+                <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3 border-b border-slate-200 py-2 text-xs font-medium text-slate-600">
+                    <span>Ikaslea</span>
+                    <span>Taldea</span>
+                </div>
+                <ul role="list" class="divide-y divide-slate-100">
+                    {roster.map((student) => (
+                        <li class="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 py-2">
+                            <label for={`team-${student.id}`} class="min-w-0">
+                                <span class="block break-words text-sm font-medium">
+                                    {student.name}
+                                </span>
+                                {student.email && (
+                                    <span class="block break-all text-xs text-slate-500">
+                                        {student.email}
+                                    </span>
+                                )}
+                            </label>
+                            <input
+                                type="number"
+                                id={`team-${student.id}`}
+                                name={`team-${student.id}`}
+                                min="1"
+                                step="1"
+                                inputmode="numeric"
+                                aria-describedby="team-number-help"
+                                value={String(
+                                    submitted?.get(`team-${student.id}`) ?? '',
+                                )}
+                            />
+                        </li>
+                    ))}
+                </ul>
+                <button class="teacher-button teacher-button-primary mt-5">
+                    Taldeak berretsi eta ebaluazioa ireki
+                </button>
+            </form>
+        ) : (
+            <p class="teacher-panel p-4 text-sm text-slate-600">
+                {classId
+                    ? 'Klase honetan ez dago identitatea egiaztatuta duen matrikulatutako ikaslerik.'
+                    : 'Hautatu gradua eta klasea ikasleak esleitzeko.'}
+            </p>
+        )}
+    </section>
+</AdminLayout>

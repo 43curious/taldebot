@@ -148,6 +148,8 @@ export async function formationInputsForProject(
     requireProject(access, projectId);
     if (isArchivedProject(project))
         throw new InputError('Proiektua ez dago erabilgarri.', 404);
+    if (project.surveySettings?.evaluationOnly)
+        throw new InputError('Jarduera hau ebaluaziorako bakarrik da.', 409);
     if (
         participants.some(
             (row) =>

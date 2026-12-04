@@ -30,6 +30,12 @@ const project = await db
     .where(eq(projects.id, pid))
     .get();
 if (!project) return Astro.redirect('/admin/dashboard');
+if (project.surveySettings?.evaluationOnly)
+    return Astro.redirect(
+        project.surveySettings.activeSurveyId
+            ? `/admin/surveys/${project.surveySettings.activeSurveyId}`
+            : `/admin/teams/${pid}/reflection`,
+    );
 const [allStudents, responseEntries] = await Promise.all([
     db.query.students.findMany({
         where: eq(students.projectId, pid),

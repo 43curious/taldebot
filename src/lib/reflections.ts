@@ -44,6 +44,7 @@ import {
 import { projectQuestionsSchema } from './projectQuestionnaires';
 import { validateAllocation } from './allocationRules';
 import type { Allocation } from './trackingTypes';
+import { rowBatches } from './dbBatches';
 
 export const launchReflectionSchema = z
     .object({
@@ -282,206 +283,211 @@ export async function launchReflection(
     data: z.input<typeof launchReflectionSchema>,
 ) {
     const input = launchReflectionSchema.parse(data);
-    return db.transaction(async (tx) => {
-        const legacy = input.legacyDraftId
-            ? await reviewLegacyReflection(
-                  tx,
-                  access,
-                  input.projectId,
-                  input.legacyDraftId,
-              )
-            : undefined;
-        const adopted = legacy
-            ? await adoptLegacyReflection(
-                  tx,
-                  legacy,
-                  input.expectedAssignmentId,
-              )
-            : undefined;
-        const review = await reviewReflection(
-            tx,
-            access,
-            input.projectId,
-            adopted?.id ?? input.assignmentId,
-        );
-        requireClass(review.access, input.classId);
-        const parent = await tx.query.classes.findFirst({
-            where: eq(classes.id, input.classId),
-        });
-        if (!parent || isArchivedProject(review.project))
-            throw new InputError(
-                'Jarduera edo klasea ez dago erabilgarri.',
-                410,
-            );
-        const existing = await tx.query.surveyCollections.findFirst({
-            where: eq(surveyCollections.launchKey, input.launchKey),
-        });
-        if (existing) {
-            if (
-                existing.assignmentId !== review.assignment.id ||
-                existing.originProjectId !== input.projectId ||
-                existing.classId !== input.classId ||
-                existing.createdBy !== review.access.actor.id
-            )
-                throw new InputError('Hasiera-eskaera ez dator bat.', 409);
-            return existing.id;
-        }
-        // At most one open collection per assignment; a closed collection permits a separately dated follow-up.
-        const open = await tx.query.surveyCollections.findFirst({
-            where: and(
-                eq(surveyCollections.assignmentId, review.assignment.id),
-                eq(surveyCollections.kind, 'reflection'),
-            ),
-            orderBy: desc(surveyCollections.launchedAt),
-        });
-        if (open && !open.closedAt)
-            throw new InputError(
-                'Esleipen honen balorazioa irekita dago. Jarraitu lehendik dagoen balorazioan.',
-                409,
-            );
-        const now = new Date().toISOString();
-        const preparation = await preparationQuestions(tx, review.project);
-        const initialAssessments = await initialModuleAssessments(
-            tx,
-            review.project.id,
-            review.people.map((p) => p.id),
-            now,
-        );
-        const questions = projectQuestionsSchema.parse({
-            projectId: review.project.id,
-            phase: 'reflection',
-            questions: input.rubric
-                ? (review.project.surveySettings?.reflectionQuestions ??
-                  reflectionQuestions(input.rubric))
-                : moduleEvaluationQuestions(
-                      preparation,
-                      review.project.surveySettings?.reflectionQuestions,
-                  ),
-        }).questions;
-        const enrollmentRows = await tx.query.enrollments.findMany({
-            where: inArray(
-                enrollments.studentId,
-                review.people.map((p) => p.id),
-            ),
-            orderBy: desc(enrollments.id),
-        });
-        const snapshot: ReflectionAssignment = {
-            id: review.assignment.id,
-            originProjectId: review.project.id,
-            projectName: review.assignment.projectName,
-            revision: review.assignment.revision,
-            confirmedAt: review.assignment.confirmedAt,
-            confirmedBy: review.assignment.confirmedBy,
-            teams: [...new Set(review.members.map((m) => m.teamNumber))]
-                .sort((a, b) => a - b)
-                .map((teamNumber) => ({
-                    teamNumber,
-                    members: review.members
-                        .filter((m) => m.teamNumber === teamNumber)
-                        .map((m) => {
-                            const person = review.people.find(
-                                (p) => p.id === m.studentId,
-                            )!;
-                            const enrollment = enrollmentRows.find(
-                                (e) =>
-                                    e.studentId === person.id &&
-                                    e.classId === parent.id,
-                            );
-                            return {
-                                studentId: person.id,
-                                studentName:
-                                    review.assignment.inputSnapshot?.inputs.find(
-                                        (p) => p.studentId === person.id,
-                                    )?.name ?? person.name,
-                                snapshot: {
-                                    className:
-                                        enrollment?.className ?? parent.name,
-                                    year: enrollment?.year ?? parent.year,
-                                    division: null,
-                                    groupIds: [],
-                                    groupNames: [],
-                                },
-                                initialAssessment: initialAssessments.get(
-                                    person.id,
-                                ),
-                            };
-                        }),
-                })),
-        };
-        const [definition] = await tx
-            .insert(questionnaires)
-            .values({
-                name: 'Talde-lanaren balorazioa',
-                createdBy: review.access.actor.id,
-                createdAt: now,
-            })
-            .returning();
-        const [version] = await tx
-            .insert(questionnaireVersions)
-            .values({
-                questionnaireId: definition.id,
-                version: 1,
-                questions,
-                createdBy: review.access.actor.id,
-                createdAt: now,
-            })
-            .returning();
-        const [collection] = await tx
-            .insert(surveyCollections)
-            .values({
-                kind: 'reflection',
-                launchKey: input.launchKey,
-                assignmentId: review.assignment.id,
-                assignmentSnapshot: snapshot,
-                name: `${review.project.name} · Talde-lanaren balorazioa`,
-                versionId: version.id,
-                classId: parent.id,
-                className: parent.name,
-                collectionYear: review.project.collectionYear ?? parent.year,
-                groupIds: [],
-                projectId: review.project.id,
-                originProjectId: review.project.id,
-                projectName: review.project.name,
-                academicPeriod:
-                    review.project.academicPeriod ?? academicPeriod(),
-                createdBy: review.access.actor.id,
-                launchedAt: now,
-            })
-            .returning();
-        await tx.insert(surveyParticipants).values(
-            snapshot.teams.flatMap((team) =>
-                team.members.map(({ studentId, studentName, snapshot }) => ({
-                    surveyId: collection.id,
-                    studentId,
-                    studentName,
-                    snapshot,
-                    addedAt: now,
-                    addedBy: review.access.actor.id,
-                })),
-            ),
-        );
-        const previousId = review.project.surveySettings?.activeSurveyId;
-        if (previousId) {
-            const previous = await tx.query.surveyCollections.findFirst({
-                where: eq(surveyCollections.id, previousId),
-            });
-            if (previous?.kind === 'preparation')
-                await tx
-                    .update(surveyCollections)
-                    .set({ closedAt: now })
-                    .where(eq(surveyCollections.id, previousId));
-        }
-        await tx
-            .update(projects)
-            .set({
-                surveySettings: {
-                    ...review.project.surveySettings,
-                    activeSurveyId: collection.id,
-                },
-            })
-            .where(eq(projects.id, review.project.id));
-        return collection.id;
+    return db.transaction((tx) =>
+        launchReflectionInTransaction(tx, access, input),
+    );
+}
+
+// Use the caller's transaction when teams and their evaluation are created together.
+export async function launchReflectionInTransaction(
+    tx: Parameters<Parameters<AppDatabase['transaction']>[0]>[0],
+    access: TeacherAccess,
+    input: z.output<typeof launchReflectionSchema>,
+) {
+    const legacy = input.legacyDraftId
+        ? await reviewLegacyReflection(
+              tx,
+              access,
+              input.projectId,
+              input.legacyDraftId,
+          )
+        : undefined;
+    const adopted = legacy
+        ? await adoptLegacyReflection(tx, legacy, input.expectedAssignmentId)
+        : undefined;
+    const review = await reviewReflection(
+        tx,
+        access,
+        input.projectId,
+        adopted?.id ?? input.assignmentId,
+    );
+    requireClass(review.access, input.classId);
+    const evaluationClass = review.project.surveySettings?.evaluationOnly;
+    if (evaluationClass && evaluationClass.classId !== input.classId)
+        throw new InputError('Erabili ebaluazioaren jatorrizko klasea.', 409);
+    const parent = await tx.query.classes.findFirst({
+        where: eq(classes.id, input.classId),
     });
+    if (!parent || isArchivedProject(review.project))
+        throw new InputError('Jarduera edo klasea ez dago erabilgarri.', 410);
+    const existing = await tx.query.surveyCollections.findFirst({
+        where: eq(surveyCollections.launchKey, input.launchKey),
+    });
+    if (existing) {
+        if (
+            existing.assignmentId !== review.assignment.id ||
+            existing.originProjectId !== input.projectId ||
+            existing.classId !== input.classId ||
+            existing.createdBy !== review.access.actor.id
+        )
+            throw new InputError('Hasiera-eskaera ez dator bat.', 409);
+        return existing.id;
+    }
+    // At most one open collection per assignment; a closed collection permits a separately dated follow-up.
+    const open = await tx.query.surveyCollections.findFirst({
+        where: and(
+            eq(surveyCollections.assignmentId, review.assignment.id),
+            eq(surveyCollections.kind, 'reflection'),
+        ),
+        orderBy: desc(surveyCollections.launchedAt),
+    });
+    if (open && !open.closedAt)
+        throw new InputError(
+            'Esleipen honen balorazioa irekita dago. Jarraitu lehendik dagoen balorazioan.',
+            409,
+        );
+    const now = new Date().toISOString();
+    const preparation = await preparationQuestions(tx, review.project);
+    const initialAssessments = review.project.surveySettings?.evaluationOnly
+        ? undefined
+        : await initialModuleAssessments(
+              tx,
+              review.project.id,
+              review.people.map((p) => p.id),
+              now,
+          );
+    const questions = projectQuestionsSchema.parse({
+        projectId: review.project.id,
+        phase: 'reflection',
+        questions: input.rubric
+            ? (review.project.surveySettings?.reflectionQuestions ??
+              reflectionQuestions(input.rubric))
+            : moduleEvaluationQuestions(
+                  preparation,
+                  review.project.surveySettings?.reflectionQuestions,
+              ),
+    }).questions;
+    const enrollmentRows = await tx.query.enrollments.findMany({
+        where: inArray(
+            enrollments.studentId,
+            review.people.map((p) => p.id),
+        ),
+        orderBy: desc(enrollments.id),
+    });
+    const snapshot: ReflectionAssignment = {
+        id: review.assignment.id,
+        originProjectId: review.project.id,
+        projectName: review.assignment.projectName,
+        revision: review.assignment.revision,
+        confirmedAt: review.assignment.confirmedAt,
+        confirmedBy: review.assignment.confirmedBy,
+        teams: [...new Set(review.members.map((m) => m.teamNumber))]
+            .sort((a, b) => a - b)
+            .map((teamNumber) => ({
+                teamNumber,
+                members: review.members
+                    .filter((m) => m.teamNumber === teamNumber)
+                    .map((m) => {
+                        const person = review.people.find(
+                            (p) => p.id === m.studentId,
+                        )!;
+                        const enrollment = enrollmentRows.find(
+                            (e) =>
+                                e.studentId === person.id &&
+                                e.classId === parent.id,
+                        );
+                        return {
+                            studentId: person.id,
+                            studentName:
+                                review.assignment.inputSnapshot?.inputs.find(
+                                    (p) => p.studentId === person.id,
+                                )?.name ?? person.name,
+                            snapshot: {
+                                className: enrollment?.className ?? parent.name,
+                                year: enrollment?.year ?? parent.year,
+                                division: null,
+                                groupIds: [],
+                                groupNames: [],
+                            },
+                            initialAssessment: initialAssessments?.get(
+                                person.id,
+                            ),
+                        };
+                    }),
+            })),
+    };
+    const [definition] = await tx
+        .insert(questionnaires)
+        .values({
+            name: 'Talde-lanaren balorazioa',
+            createdBy: review.access.actor.id,
+            createdAt: now,
+        })
+        .returning();
+    const [version] = await tx
+        .insert(questionnaireVersions)
+        .values({
+            questionnaireId: definition.id,
+            version: 1,
+            questions,
+            createdBy: review.access.actor.id,
+            createdAt: now,
+        })
+        .returning();
+    const [collection] = await tx
+        .insert(surveyCollections)
+        .values({
+            kind: 'reflection',
+            launchKey: input.launchKey,
+            assignmentId: review.assignment.id,
+            assignmentSnapshot: snapshot,
+            name: `${review.project.name} · Talde-lanaren balorazioa`,
+            versionId: version.id,
+            classId: parent.id,
+            className: parent.name,
+            collectionYear: review.project.collectionYear ?? parent.year,
+            groupIds: [],
+            projectId: review.project.id,
+            originProjectId: review.project.id,
+            projectName: review.project.name,
+            academicPeriod: review.project.academicPeriod ?? academicPeriod(),
+            createdBy: review.access.actor.id,
+            launchedAt: now,
+        })
+        .returning();
+    const participants = snapshot.teams.flatMap((team) =>
+        team.members.map(({ studentId, studentName, snapshot }) => ({
+            surveyId: collection.id,
+            studentId,
+            studentName,
+            snapshot,
+            addedAt: now,
+            addedBy: review.access.actor.id,
+        })),
+    );
+    for (const batch of rowBatches(participants))
+        await tx.insert(surveyParticipants).values(batch);
+    const previousId = review.project.surveySettings?.activeSurveyId;
+    if (previousId) {
+        const previous = await tx.query.surveyCollections.findFirst({
+            where: eq(surveyCollections.id, previousId),
+        });
+        if (previous?.kind === 'preparation')
+            await tx
+                .update(surveyCollections)
+                .set({ closedAt: now })
+                .where(eq(surveyCollections.id, previousId));
+    }
+    await tx
+        .update(projects)
+        .set({
+            surveySettings: {
+                ...review.project.surveySettings,
+                activeSurveyId: collection.id,
+            },
+        })
+        .where(eq(projects.id, review.project.id));
+    return collection.id;
 }
 export function reflectionDistributions(answers: QuestionAnswers[]) {
     return agreementKeys.map((key) => ({

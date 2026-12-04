@@ -292,8 +292,8 @@ export default function CollectionSurvey({
                 <p className="text-sm leading-relaxed text-slate-600">
                     {moduleEvaluation
                         ? lang === 'en'
-                            ? 'These named answers are visible to your responsible teachers and master administrators. Teammates cannot read them. They help the tutor assess progress and contributions; the tutor decides the final grade.'
-                            : 'Zure egungo irakasle arduradunek eta master administratzaileek ikusiko dituzte izen-abizenekin jasotako erantzunak. Taldekideek ezin dituzte irakurri. Bilakaera eta ekarpenak baloratzeko lagungarriak dira; tutoreak erabakitzen du azken nota.'
+                            ? 'These named answers are visible to your responsible teachers and master administrators. Teammates cannot read them. They help the tutor assess contributions. The tutor decides the final grade.'
+                            : 'Zure egungo irakasle arduradunek eta master administratzaileek ikusiko dituzte izen-abizenekin jasotako erantzunak. Taldekideek ezin dituzte irakurri. Ekarpenak baloratzeko lagungarriak dira. Tutoreak erabakitzen du azken nota.'
                         : reflection.privacy}
                 </p>
             )}
@@ -795,8 +795,8 @@ export default function CollectionSurvey({
                                 : 'Erantzun hauek ikaslearen partez sartzen ari naizela baieztatzen dut.'
                             : moduleEvaluation
                               ? lang === 'en'
-                                  ? 'I agree to use these answers to follow progress and inform the tutor’s assessment.'
-                                  : 'Erantzunak bilakaeraren jarraipenerako eta tutorearen ebaluazioa orientatzeko erabiltzea onartzen dut.'
+                                  ? 'I agree to use these answers to inform the tutor’s assessment.'
+                                  : 'Erantzunak tutorearen ebaluazioa orientatzeko erabiltzea onartzen dut.'
                               : tr.consent}
                     </span>
                 </label>

@@ -11,6 +11,7 @@ import {
     surveyResponses,
     questionnaireVersions,
     classes,
+    projects,
 } from '../../../../db/schema';
 import { eq, inArray } from 'drizzle-orm';
 import {
@@ -83,12 +84,30 @@ const parent = survey.classId
           where: eq(classes.id, survey.classId),
       })
     : undefined;
+const project = survey.projectId
+    ? await db.query.projects.findFirst({
+          where: eq(projects.id, survey.projectId),
+          columns: {
+              id: true,
+              accessCode: true,
+              surveySettings: true,
+              status: true,
+              archivedAt: true,
+          },
+      })
+    : undefined;
 let canSubmit = true;
 try {
-    await requireOpenSurvey(db, survey);
+    await requireOpenSurvey(db, survey, project);
 } catch {
     canSubmit = false;
 }
+const evaluationCode =
+    canSubmit &&
+    project?.surveySettings?.evaluationOnly &&
+    project.surveySettings.activeSurveyId === survey.id
+        ? project.accessCode
+        : undefined;
 const query = new URLSearchParams({
     degree: String(parent?.degreeId ?? 'none'),
     class: String(survey.classId ?? ''),
@@ -127,6 +146,24 @@ const query = new URLSearchParams({
                 {new Date(survey.launchedAt).toLocaleDateString('eu-ES')}
             </p>
         </header>
+        {evaluationCode && (
+            <div class="teacher-panel mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
+                <p class="text-sm text-slate-600">
+                    Ikasleen kodea{' '}
+                    <strong class="font-mono tracking-wider text-teal-700">
+                        {evaluationCode}
+                    </strong>
+                </p>
+                <a
+                    class="teacher-button"
+                    href={`/student/form/${evaluationCode}`}
+                    target="_blank"
+                    rel="noopener"
+                >
+                    Ireki ikasleen esteka
+                </a>
+            </div>
+        )}
         {!survey.closedAt && !canSubmit && (
             <p role="status" class="mb-4 text-sm text-slate-600">
                 Bidalketak etenda: jarduera artxibatuta edo ezabatuta dago.

@@ -9,7 +9,11 @@ import {
     preferenceSubmissions,
 } from '../../db/schema';
 import type { AppDatabase } from './db';
-import { resolveStudents, academicPeriod } from './studentIdentity';
+import {
+    resolveStudents,
+    academicPeriod,
+    type DataSession,
+} from './studentIdentity';
 import { rowBatches } from './dbBatches';
 import { saveKnowledge, consumeRequest } from './studentUpdates';
 import { currentTeacher, requireProject, requireStudent } from './access';
@@ -20,6 +24,23 @@ import { classGroupAudience } from './classGroups';
 
 function accessCode() {
     return `${Math.floor(1000 + Math.random() * 9000)}${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 26)]}`;
+}
+
+export async function uniqueProjectAccessCode(store: DataSession) {
+    let code = accessCode();
+    for (
+        let attempts = 0;
+        await store.query.projects.findFirst({
+            where: eq(projects.accessCode, code),
+            columns: { id: true },
+        });
+        attempts++
+    ) {
+        if (attempts >= 10)
+            throw new Error('Unable to generate a unique access code');
+        code = accessCode();
+    }
+    return code;
 }
 
 export async function createProject(
@@ -52,18 +73,7 @@ export async function createProject(
                 ),
             );
         }
-        let code = accessCode();
-        for (
-            let attempts = 0;
-            await tx.query.projects.findFirst({
-                where: eq(projects.accessCode, code),
-            });
-            attempts++
-        ) {
-            if (attempts >= 10)
-                throw new Error('Unable to generate a unique access code');
-            code = accessCode();
-        }
+        const code = await uniqueProjectAccessCode(tx);
         const [project] = await tx
             .insert(projects)
             .values({

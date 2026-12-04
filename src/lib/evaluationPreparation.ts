@@ -8,19 +8,24 @@ import {
     students,
 } from '../../db/schema';
 import type { DataSession } from './studentIdentity';
-import { standardQuestions, type Question } from './questionnaires';
+import { standardQuestions } from './questionnaires';
 import { evaluationScore } from './moduleEvaluation';
 import { skillGroups } from './skills';
 import type { ReflectionAssignment } from './reflectionQuestionnaire';
 import type { AssessmentValues } from './trackingTypes';
+import type { ProjectSurveySettings } from './projectQuestionnaires';
 
 export async function preparationQuestions(
     store: DataSession,
     project: {
         id: number;
-        surveySettings: { preparationQuestions?: Question[] } | null;
+        surveySettings: Pick<
+            ProjectSurveySettings,
+            'evaluationOnly' | 'preparationQuestions'
+        > | null;
     },
 ) {
+    if (project.surveySettings?.evaluationOnly) return [];
     const collection = await store.query.surveyCollections.findFirst({
         where: and(
             eq(surveyCollections.projectId, project.id),

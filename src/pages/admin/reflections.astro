@@ -145,12 +145,23 @@ const ready = projects.filter((project) => {
 
 <AdminLayout title="Balorazioak">
     <section class="teacher-page">
-        <header class="mb-6">
-            <h1>Balorazioak</h1>
-            <p class="mt-2 text-sm text-slate-500">
-                Proiektuaren ondoren: taldearen esperientzia, autoebaluazioa eta
-                koebaluazioa.
-            </p>
+        <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div>
+                <h1>Balorazioak</h1>
+                <p class="mt-2 text-sm text-slate-500">
+                    Proiektuaren ondoren: taldearen esperientzia, autoebaluazioa
+                    eta koebaluazioa.
+                </p>
+            </div>
+            <a
+                href={`/admin/reflections/new?${new URLSearchParams({
+                    degree: scope.degree,
+                    class: String(scope.selectedClass?.id ?? ''),
+                })}`}
+                class="teacher-button teacher-button-primary"
+            >
+                Taldeen ebaluazio berria
+            </a>
         </header>
         <AdminSectionNav section="surveys" class="mb-6" />
         <ClassSelector degrees={allDegrees} scope={scope} />

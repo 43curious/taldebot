@@ -26,6 +26,8 @@ const project = await db.query.projects.findFirst({
     where: eq(projects.id, pid),
 });
 if (!project) return Astro.redirect('/admin/dashboard');
+if (project.surveySettings?.evaluationOnly)
+    return Astro.redirect(`/admin/teams/${pid}/reflection`);
 const savedVersions = await db
     .selectDistinct({ version: teams.algorithmVersion })
     .from(teams)

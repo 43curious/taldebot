@@ -57,6 +57,7 @@ import {
     codeCollectionContext,
     codeSurveyAudience,
 } from '../surveyCollections';
+import { createTeamEvaluation } from '../teamEvaluation';
 
 let f: Awaited<ReturnType<typeof testDatabase>>;
 beforeEach(async () => {
@@ -179,6 +180,156 @@ const answers = (extra: Record<string, unknown> = {}) => ({
     teacher_conversation: null,
     ...extra,
 });
+
+it('opens an evaluation directly for the teacher’s exact teams and restricts peer answers to those teams', async () => {
+    const s = await setup();
+    const [ane, iker, leire, miren, jon] = s.people;
+    const members = [
+        { studentId: ane.id, teamNumber: 2 },
+        { studentId: iker.id, teamNumber: 2 },
+        { studentId: leire.id, teamNumber: 2 },
+        { studentId: miren.id, teamNumber: 9 },
+        { studentId: jon.id, teamNumber: 9 },
+    ];
+    const input = {
+        classId: s.group.id,
+        name: 'Egindako taldeak',
+        launchKey: randomUUID(),
+        members,
+    };
+    const id = await createTeamEvaluation(s.db, s.access, input);
+    await expect(
+        createTeamEvaluation(s.db, s.access, {
+            ...input,
+            members: [...members].reverse(),
+        }),
+    ).resolves.toBe(id);
+    await expect(
+        createTeamEvaluation(s.db, s.access, {
+            ...input,
+            members: members.slice(0, -1),
+        }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    const { survey, version, audience } = await requireSurvey(
+        s.db,
+        s.access,
+        id,
+    );
+    expect(await s.db.query.surveyCollections.findMany()).toHaveLength(1);
+    expect(survey.kind).toBe('reflection');
+    expect(version.questions.map((question) => question.type)).toEqual([
+        'self-score',
+        'peer-score',
+    ]);
+    expect(
+        audience.map((person) => person.studentId).sort((a, b) => a - b),
+    ).toEqual(members.map(({ studentId }) => studentId));
+    const project = await s.db.query.projects.findFirst({
+        where: eq(schema.projects.id, survey.projectId!),
+    });
+    const assignment = await s.db.query.confirmedAssignments.findFirst({
+        where: eq(schema.confirmedAssignments.id, survey.assignmentId!),
+    });
+    expect(assignment).toMatchObject({
+        draftId: null,
+        inputSnapshot: null,
+        confirmedBy: s.teacher.id,
+        allocation: [
+            { teamNumber: 2, studentIds: [ane.id, iker.id, leire.id] },
+            { teamNumber: 9, studentIds: [jon.id, miren.id] },
+        ],
+    });
+    expect(project?.surveySettings).toEqual({
+        evaluationOnly: { classId: s.group.id },
+        activeSurveyId: id,
+    });
+    const target = {
+        accessCode: project!.accessCode!,
+        surveyId: id,
+        studentId: ane.id,
+    };
+    expect((await codeSurveyAudience(s.db, target.accessCode)).survey.id).toBe(
+        id,
+    );
+    await expect(
+        submitCollectionSurvey(
+            s.db,
+            target,
+            { overall_self: 8, overall_peers: { [miren.id]: 7 } },
+            true,
+        ),
+    ).rejects.toThrow();
+    await submitCollectionSurvey(
+        s.db,
+        target,
+        { overall_self: 8, overall_peers: { [iker.id]: 7 } },
+        true,
+    );
+    expect((await s.db.query.surveyResponses.findFirst())?.answers).toEqual({
+        overall_self: 8,
+        overall_peers: { [iker.id]: 7 },
+    });
+    const current = await teachingAccess(s.db, s.teacher);
+    await expect(
+        generateDraft(s.db, current, project!.id, 'v2'),
+    ).rejects.toMatchObject({
+        status: 409,
+    });
+    await expect(
+        saveProjectQuestions(s.db, s.access, {
+            projectId: project!.id,
+            phase: 'preparation',
+            questions: [standardQuestions()[0]],
+        }),
+    ).rejects.toMatchObject({ status: 409 });
+});
+
+it('rejects duplicate or out-of-class assignments and refreshes the teacher’s class grants before launch', async () => {
+    const s = await setup();
+    const [ane, iker] = s.people;
+    await s.db
+        .update(schema.enrollments)
+        .set({ endedAt: '2026-12-01T10:00:00Z' })
+        .where(eq(schema.enrollments.studentId, iker.id));
+    const member = { studentId: ane.id, teamNumber: 1 };
+    const input = {
+        classId: s.group.id,
+        name: 'Ebaluazioa',
+        launchKey: randomUUID(),
+        members: [member],
+    };
+    await expect(
+        createTeamEvaluation(s.db, s.access, {
+            ...input,
+            members: [member, { ...member, teamNumber: 2 }],
+        }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+        createTeamEvaluation(s.db, s.masterAccess, {
+            ...input,
+            members: [member, { studentId: iker.id, teamNumber: 2 }],
+        }),
+    ).rejects.toMatchObject({ status: 409 });
+    await s.db
+        .delete(schema.teacherResponsibilities)
+        .where(eq(schema.teacherResponsibilities.userId, s.teacher.id));
+    await expect(
+        createTeamEvaluation(s.db, s.access, input),
+    ).rejects.toMatchObject({
+        status: 403,
+    });
+    await f.client.execute(
+        "CREATE TRIGGER reject_test_evaluation BEFORE INSERT ON survey_participants BEGIN SELECT RAISE(ABORT, 'Synthetic launch failure'); END",
+    );
+    await expect(
+        createTeamEvaluation(s.db, s.masterAccess, input),
+    ).rejects.toThrow();
+    expect(await s.db.query.projects.findMany()).toHaveLength(1);
+    expect(await s.db.query.confirmedAssignments.findMany()).toHaveLength(0);
+    expect(await s.db.query.surveyCollections.findMany()).toHaveLength(0);
+});
+
 async function launched(s: Awaited<ReturnType<typeof setup>>) {
     const assignment = await s.confirm();
     const input = {

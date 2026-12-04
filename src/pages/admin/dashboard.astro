@@ -70,14 +70,17 @@ const projectStats = allStats
         showArchived ? isArchivedProject(project) : !isArchivedProject(project),
     )
     .map((project) => {
+        const evaluationOnly = Boolean(project.surveySettings?.evaluationOnly);
         const active = activeSurveys.get(
             project.surveySettings?.activeSurveyId ?? 0,
         );
-        const evaluation = active?.survey.kind === 'reflection';
+        const evaluation =
+            evaluationOnly || active?.survey.kind === 'reflection';
         return {
             ...project,
             active,
             evaluation,
+            evaluationOnly,
             hasAssignment: assignments.some((a) => a.projectId === project.id),
             hasSavedTeams: savedTeams.some(
                 (team) => team.projectId === project.id,
@@ -117,12 +120,20 @@ const feedback = new Map([
                     Kaixo, {adminUser}. Kudeatu zure proiektuak hemen.
                 </p>
             </div>
-            <a
-                href={createProjectHref}
-                class="rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
-            >
-                + Proiektu berria
-            </a>
+            <div class="teacher-toolbar">
+                <a
+                    href={`/admin/reflections/new${projectScope.size ? `?${projectScope}` : ''}`}
+                    class="teacher-button"
+                >
+                    Taldeen ebaluazio berria
+                </a>
+                <a
+                    href={createProjectHref}
+                    class="rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+                >
+                    + Proiektu berria
+                </a>
+            </div>
         </header>
         {phaseError && (
             <p role="alert" class="mb-4 text-sm text-red-700">
@@ -343,12 +354,13 @@ const feedback = new Map([
                                                 aktibatu aurretik.
                                             </p>
                                         )}
-                                    {project.evaluation && (
-                                        <p class="mt-1 text-xs text-slate-500">
-                                            Kode bera · izen bera · egokitutako
-                                            taldearen galderak
-                                        </p>
-                                    )}
+                                    {project.evaluation &&
+                                        !project.evaluationOnly && (
+                                            <p class="mt-1 text-xs text-slate-500">
+                                                Kode bera · izen bera ·
+                                                egokitutako taldearen galderak
+                                            </p>
+                                        )}
                                 </div>
                             )}
                         </div>
@@ -400,12 +412,14 @@ const feedback = new Map([
                                 </div>
                             </details>
                             <div class="col-span-2 flex justify-end gap-2">
-                                <a
-                                    href={`/admin/monitor/${project.id}`}
-                                    class="teacher-button teacher-button-primary whitespace-nowrap text-center"
-                                >
-                                    Kudeatu
-                                </a>
+                                {!project.evaluationOnly && (
+                                    <a
+                                        href={`/admin/monitor/${project.id}`}
+                                        class="teacher-button teacher-button-primary whitespace-nowrap text-center"
+                                    >
+                                        Kudeatu
+                                    </a>
+                                )}
                                 <a
                                     href={`/admin/teams/${project.id}`}
                                     class="teacher-button whitespace-nowrap text-center"

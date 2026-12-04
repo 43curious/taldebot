@@ -31,6 +31,7 @@ import { rubricSchema } from './reflectionRubric';
 
 export type SurveyPhase = 'preparation' | 'reflection';
 export type ProjectSurveySettings = {
+    evaluationOnly?: { classId: number };
     preparationQuestions?: Question[];
     reflectionQuestions?: Question[];
     activeSurveyId?: number;
@@ -150,6 +151,7 @@ export async function projectSurveyClass(
         orderBy: desc(enrollments.id),
     });
     const classId =
+        project.surveySettings?.evaluationOnly?.classId ??
         project.audienceSnapshot?.classId ??
         membership.find(
             (e) =>
@@ -196,6 +198,11 @@ export async function saveProjectQuestions(
                 .where(eq(projects.id, project.id));
             return;
         }
+        if (settings.evaluationOnly)
+            throw new InputError(
+                'Jarduera hau ebaluaziorako bakarrik da.',
+                409,
+            );
         const active = settings.activeSurveyId
             ? await tx.query.surveyCollections.findFirst({
                   where: eq(surveyCollections.id, settings.activeSurveyId),

@@ -102,14 +102,23 @@ const [allClasses, allDegrees, collections] = await Promise.all([
     }),
 ]);
 const params = new URLSearchParams(Astro.url.searchParams);
+const evaluationClass = review.project.surveySettings?.evaluationOnly;
 if (submitted) params.set('class', String(submitted.get('classId')));
-if (!params.has('class') && review.project.audienceSnapshot)
+if (evaluationClass) {
+    params.delete('degree');
+    params.delete('year');
+    params.set('class', String(evaluationClass.classId));
+} else if (!params.has('class') && review.project.audienceSnapshot)
     params.set('class', String(review.project.audienceSnapshot.classId));
 const scope = selectClassScope(
     allDegrees,
     allClasses.map((c) => ({ ...c, studentCount: 0 })),
     params,
 );
+const selectedClass =
+    evaluationClass && scope.selectedClass?.id !== evaluationClass.classId
+        ? undefined
+        : scope.selectedClass;
 const launchKey = String(submitted?.get('launchKey') || randomUUID());
 const openCollection = collections.find(
     (collection) =>
@@ -129,10 +138,14 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
 <AdminLayout title="Talde-lanaren balorazioa">
     <section class="teacher-page mx-auto max-w-4xl">
         <a
-            href={`/admin/teams/${id.data}${legacyDraft ? `?version=${legacyDraft.algorithmVersion}` : ''}`}
+            href={
+                evaluationClass
+                    ? `/admin/reflections?class=${evaluationClass.classId}`
+                    : `/admin/teams/${id.data}${legacyDraft ? `?version=${legacyDraft.algorithmVersion}` : ''}`
+            }
             class="mb-4 inline-flex min-h-11 items-center text-sm text-slate-500"
         >
-            ← Jardueraren taldeak
+            ← {evaluationClass ? 'Balorazioak' : 'Jardueraren taldeak'}
         </a>
         <header class="mb-6">
             <h1>Talde-lanaren balorazioa</h1>
@@ -169,7 +182,11 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
         )}
         <details
             class="teacher-panel p-4 sm:p-5"
-            open={!collections.length || Boolean(error)}
+            open={
+                Boolean(evaluationClass) ||
+                !collections.length ||
+                Boolean(error)
+            }
         >
             <summary class="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-800">
                 Balorazioa prestatu
@@ -199,16 +216,18 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                     </a>
                 </aside>
             )}
-            <ClassSelector
-                degrees={allDegrees}
-                scope={scope}
-                hiddenFields={
-                    legacyDraft
-                        ? { legacy: String(legacyDraft.id) }
-                        : { assignment: String(assignment!.id) }
-                }
-            />
-            {assignment && (
+            {!evaluationClass && (
+                <ClassSelector
+                    degrees={allDegrees}
+                    scope={scope}
+                    hiddenFields={
+                        legacyDraft
+                            ? { legacy: String(legacyDraft.id) }
+                            : { assignment: String(assignment!.id) }
+                    }
+                />
+            )}
+            {assignment && !evaluationClass && (
                 <form method="GET" class="mb-5 space-y-3">
                     <input type="hidden" name="degree" value={scope.degree} />
                     <input
@@ -270,7 +289,8 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
             </div>
             <details class="mb-5">
                 <summary class="flex min-h-11 cursor-pointer items-center text-sm text-teal-700">
-                    Galdera-sorta berrikusi · 5–8 minutu
+                    Galdera-sorta berrikusi
+                    {evaluationClass ? '' : ' · 5–8 minutu'}
                 </summary>
                 <ol class="list-decimal space-y-3 pl-5 text-sm text-slate-600">
                     {questions
@@ -289,10 +309,11 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                         ))}
                 </ol>
                 <p class="mt-3 text-xs text-slate-500">
-                    Bi zati: hasierako gaitasunak berriro baloratu, bilakaera
-                    ikusteko; eta norberaren zein kide bakoitzaren ekarpena
-                    baloratu 1etik 10era. Txostenean matrizea eta −2 / +2 mugako
-                    doikuntza orientagarriak ikusiko dituzu.
+                    {evaluationClass
+                        ? 'Ikasleek beren ekarpena eta taldekide bakoitzarena baloratuko dituzte 1etik 10era.'
+                        : 'Bi zati: hasierako gaitasunak berriro baloratu, bilakaera ikusteko; eta norberaren zein kide bakoitzaren ekarpena baloratu 1etik 10era.'}{' '}
+                    Txostenean matrizea eta −2 / +2 mugako doikuntza
+                    orientagarriak ikusiko dituzu.
                 </p>
             </details>
             {archived ? (
@@ -307,7 +328,7 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                 >
                     Balorazioan jarraitu
                 </a>
-            ) : scope.selectedClass ? (
+            ) : selectedClass ? (
                 <form method="POST" class="space-y-4">
                     <a
                         href={`/admin/monitor/${id.data}/questions?phase=reflection`}
@@ -316,9 +337,10 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                         Proiektuaren galderak editatu
                     </a>
                     <p class="text-sm text-slate-500">
-                        Gaitasunen bilakaera eta 1–10 eskalako auto- eta
-                        koebaluazioa jasoko dira. Galderak ebaluazio hau hastean
-                        finkatuko dira.
+                        {evaluationClass
+                            ? '1–10 eskalako auto- eta koebaluazioa jasoko dira.'
+                            : 'Gaitasunen bilakaera eta 1–10 eskalako auto- eta koebaluazioa jasoko dira.'}{' '}
+                        Galderak ebaluazio hau hastean finkatuko dira.
                     </p>
                     {legacyDraft ? (
                         <>
@@ -343,7 +365,7 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                     <input
                         type="hidden"
                         name="classId"
-                        value={scope.selectedClass.id}
+                        value={selectedClass.id}
                     />
                     <input type="hidden" name="launchKey" value={launchKey} />
                     <label class="flex min-h-11 items-start gap-3 text-sm text-slate-600">
@@ -357,8 +379,8 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                         <span>
                             Lana amaitu da eta esleipena, kideak eta
                             galdera-sorta berrikusi ditut. Balorazioa{' '}
-                            {scope.selectedClass.name} klasearen Inkestak
-                            zerrendan gordeko da.
+                            {selectedClass.name} klasearen Inkestak zerrendan
+                            gordeko da.
                             {legacyDraft &&
                                 ' Hauek dira proiektuan erabili diren taldeak.'}
                             {legacyDraft &&
@@ -381,7 +403,9 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
                 </form>
             ) : (
                 <p class="text-sm text-slate-500">
-                    Sortu edo hautatu klase bat Inkestak zerrendarako.
+                    {evaluationClass
+                        ? 'Ebaluazioaren jatorrizko klasea ez dago erabilgarri.'
+                        : 'Sortu edo hautatu klase bat Inkestak zerrendarako.'}
                 </p>
             )}
         </details>
