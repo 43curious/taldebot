@@ -11,10 +11,104 @@ import {
     surveyResponses,
     confirmedAssignments,
     teams,
+    teamDrafts,
 } from '../../../db/schema';
 import { eq } from 'drizzle-orm';
 import { loadDashboard, loadSurveyProgress, teamMembers } from '../projectData';
+import { loadSavedTeamPage } from '../savedTeamPage';
+import { teachingAccess } from '../access';
 import { testDatabase } from './testDatabase';
+
+it('loads the selected saved version and its draft and skips the preparation roster for evaluation-only projects', async () => {
+    const f = await testDatabase();
+    try {
+        const access = await teachingAccess(f.db, { id: 1, role: 'master' });
+        const [project] = await f.db
+            .insert(projects)
+            .values({ name: 'Film', projectType: 'balanced' })
+            .returning();
+        const [person] = await f.db
+            .insert(studentRecords)
+            .values({ name: 'Ane' })
+            .returning();
+        const [participant] = await f.db
+            .insert(students)
+            .values({
+                projectId: project.id,
+                name: person.name,
+                studentRecordId: person.id,
+            })
+            .returning();
+        const save = async (version: 'v1' | 'v2') => {
+            const [draft] = await f.db
+                .insert(teamDrafts)
+                .values({
+                    projectId: project.id,
+                    projectName: project.name,
+                    algorithmVersion: version,
+                    allocation: [
+                        {
+                            teamNumber: 1,
+                            studentIds: [person.id],
+                            justification: '',
+                        },
+                    ],
+                    source: 'legacy-draft',
+                    createdAt: '2026-11-15',
+                })
+                .returning();
+            await f.db.insert(teams).values({
+                projectId: project.id,
+                draftId: draft.id,
+                algorithmVersion: version,
+                teamNumber: 1,
+                memberIds: [participant.id],
+                justification: '',
+            });
+            return draft.id;
+        };
+        const v1 = await save('v1');
+        expect(
+            await loadSavedTeamPage(f.db, access, project.id, null),
+        ).toMatchObject({
+            selectedVersion: 'v1',
+            currentDraft: { id: v1 },
+        });
+        expect(
+            await loadSavedTeamPage(f.db, access, project.id, 'v2'),
+        ).toMatchObject({
+            selectedVersion: 'v2',
+            projectTeams: [],
+        });
+        const v2 = await save('v2');
+        expect(
+            await loadSavedTeamPage(f.db, access, project.id, null),
+        ).toMatchObject({
+            selectedVersion: 'v2',
+            currentDraft: { id: v2 },
+        });
+        expect(
+            await loadSavedTeamPage(f.db, access, project.id, 'v1'),
+        ).toMatchObject({
+            selectedVersion: 'v1',
+            currentDraft: { id: v1 },
+        });
+        await f.db
+            .update(projects)
+            .set({ surveySettings: { evaluationOnly: { classId: 1 } } })
+            .where(eq(projects.id, project.id));
+        expect(
+            await loadSavedTeamPage(f.db, access, project.id, null),
+        ).toMatchObject({
+            project: { id: project.id },
+            availableVersions: [],
+            projectTeams: [],
+            participants: [],
+        });
+    } finally {
+        await f.close();
+    }
+});
 
 it('counts each active survey audience and its answers independently, including unanswered surveys', async () => {
     const f = await testDatabase();

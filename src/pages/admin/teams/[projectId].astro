@@ -2,15 +2,9 @@
 export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { db } from '../../../lib/db';
-import {
-    projects,
-    teams,
-    students,
-    responses,
-    teamDrafts,
-    confirmedAssignments,
-} from '../../../../db/schema';
+import { responses } from '../../../../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
+import { loadSavedTeamPage } from '../../../lib/savedTeamPage';
 import TeamCard from '../../../components/TeamCard.astro';
 
 import { formationMethodLabel } from '../../../lib/formationMethods';
@@ -25,80 +19,42 @@ import { teamMembers } from '../../../lib/projectData';
 const pid = Number(Astro.params.projectId);
 if (!Number.isInteger(pid) || pid < 1)
     return Astro.redirect('/admin/dashboard');
-const project = await db.query.projects.findFirst({
-    where: eq(projects.id, pid),
-});
+const access = Astro.locals.teacherAccess;
+const {
+    project,
+    selectedVersion,
+    availableVersions,
+    projectTeams,
+    participants,
+    currentDraft,
+    confirmed,
+} = await loadSavedTeamPage(
+    db,
+    access,
+    pid,
+    Astro.url.searchParams.get('version'),
+);
 if (!project) return Astro.redirect('/admin/dashboard');
 if (project.surveySettings?.evaluationOnly)
     return Astro.redirect(`/admin/teams/${pid}/reflection`);
-const savedVersions = await db
-    .selectDistinct({ version: teams.algorithmVersion })
-    .from(teams)
-    .where(eq(teams.projectId, pid));
-const availableVersions = savedVersions
-    .map((row) => row.version)
-    .filter(
-        (version): version is 'v1' | 'v2' =>
-            version === 'v1' || version === 'v2',
-    );
-const requestedVersion = Astro.url.searchParams.get('version');
-const selectedVersion =
-    requestedVersion === 'v1' || requestedVersion === 'v2'
-        ? requestedVersion
-        : availableVersions.includes('v2')
-          ? 'v2'
-          : (availableVersions[0] ?? 'v2');
-const projectTeamsPromise = db.query.teams
-    .findMany({
-        where: and(
-            eq(teams.projectId, pid),
-            eq(teams.algorithmVersion, selectedVersion),
-        ),
-        orderBy: (teams, { asc }) => [asc(teams.teamNumber)],
-    })
-    .execute();
-const participantsPromise = db.query.students
-    .findMany({
-        where: eq(students.projectId, pid),
-        orderBy: (row, { asc }) => [asc(row.id)],
-    })
-    .execute();
+
 const archived = isArchivedProject(project);
 const showSurveyInputs = Astro.url.searchParams.get('inputs') === '1';
 const surveyInputsUrl = new URL(Astro.url);
 surveyInputsUrl.searchParams.set('inputs', '1');
 surveyInputsUrl.hash = 'formation-inputs';
 let inputError = '';
-const draftPromise = projectTeamsPromise.then((rows) =>
-    rows[0]?.draftId
-        ? db.query.teamDrafts.findFirst({
-              where: eq(teamDrafts.id, rows[0].draftId),
-              columns: {
-                  id: true,
-                  source: true,
-                  inputSnapshot: true,
-                  allocation: true,
-              },
-          })
-        : undefined,
+const savedAssessments = new Map(
+    currentDraft?.inputSnapshot?.inputs.map((input) => [
+        input.participantId,
+        input.assessment,
+    ]),
 );
-const savedAssessmentsPromise = draftPromise.then(
-    (draft) =>
-        new Map(
-            draft?.inputSnapshot?.inputs.map((input) => [
-                input.participantId,
-                input.assessment,
-            ]),
-        ),
-);
-const legacyResponsesPromise = Promise.all([
-    projectTeamsPromise,
-    savedAssessmentsPromise,
-]).then(([projectTeams, savedAssessments]) => {
-    const missingIds = [
-        ...new Set(projectTeams.flatMap((team) => team.memberIds)),
-    ].filter((id) => !savedAssessments.has(id));
-    return missingIds.length
+const missingIds = [
+    ...new Set(projectTeams.flatMap((team) => team.memberIds)),
+].filter((id) => !savedAssessments.has(id));
+const [records, inputState] = await Promise.all([
+    missingIds.length
         ? db.query.responses.findMany({
               where: and(
                   eq(responses.projectId, pid),
@@ -112,54 +68,24 @@ const legacyResponsesPromise = Promise.all([
                   skillsSoft: true,
               },
           })
-        : [];
-});
-const [
-    projectTeams,
-    participants,
-    records,
-    savedAssessments,
-    currentDraft,
-    confirmed,
-    inputState,
-] = await Promise.all([
-    projectTeamsPromise,
-    participantsPromise,
-    legacyResponsesPromise,
-    savedAssessmentsPromise,
-    draftPromise,
-    db.query.confirmedAssignments.findFirst({
-        where: eq(confirmedAssignments.projectId, pid),
-        orderBy: (row, { desc }) => [desc(row.revision)],
-    }),
+        : [],
     archived
         ? undefined
-        : participantsPromise
-              .then(async (participants) => {
-                  const access = Astro.locals.teacherAccess;
-                  if (showSurveyInputs) {
-                      const { snapshot } = await formationInputsForProject(
-                          db,
-                          access,
-                          project,
-                          participants,
-                      );
-                      return snapshot;
-                  }
-                  return formationRosterForProject(
-                      db,
-                      access,
-                      project,
-                      participants,
-                  );
-              })
-              .catch((error) => {
-                  inputError =
-                      error instanceof Error
-                          ? error.message
-                          : 'Ezin izan dira sarrerak kargatu.';
-                  return undefined;
-              }),
+        : (showSurveyInputs
+              ? formationInputsForProject(
+                    db,
+                    access,
+                    project,
+                    participants,
+                ).then(({ snapshot }) => snapshot)
+              : formationRosterForProject(db, access, project, participants)
+          ).catch((error) => {
+              inputError =
+                  error instanceof Error
+                      ? error.message
+                      : 'Ezin izan dira sarrerak kargatu.';
+              return undefined;
+          }),
 ]);
 const surveySummary = generatedSurveySummary(currentDraft);
 const members = teamMembers(participants, records, savedAssessments);

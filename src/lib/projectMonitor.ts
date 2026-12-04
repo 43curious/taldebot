@@ -1,4 +1,4 @@
-import { and, eq, exists, getTableColumns, sql } from 'drizzle-orm';
+import { and, eq, exists, getTableColumns } from 'drizzle-orm';
 import {
     confirmedAssignments,
     projects,
@@ -7,6 +7,7 @@ import {
 } from '../../db/schema';
 import { requireProject, type TeacherAccess } from './access';
 import type { AppDatabase } from './db';
+import { projectRosterExists } from './projectData';
 
 export async function loadProjectMonitor(
     db: AppDatabase,
@@ -15,18 +16,7 @@ export async function loadProjectMonitor(
 ) {
     requireProject(access, projectId);
     const projectScope = eq(projects.id, projectId);
-    // Evaluation-only projects redirect without reading the preparation roster.
-    const hasRoster = exists(
-        db
-            .select({ id: projects.id })
-            .from(projects)
-            .where(
-                and(
-                    projectScope,
-                    sql`json_type(${projects.surveySettings}, '$.evaluationOnly') IS NOT 'object'`,
-                ),
-            ),
-    );
+    const hasRoster = projectRosterExists(db, projectId);
     const [[project], allStudents, responseEntries] = await db.batch([
         db
             .select({

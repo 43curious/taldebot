@@ -24,6 +24,21 @@ import { isMaster, projectFilter, type TeacherAccess } from './access';
 import { scoredSkills } from './skills';
 import type { AssessmentValues } from './trackingTypes';
 
+// Teacher-made evaluation projects use their confirmed assignment instead of a preparation roster.
+export function projectRosterExists(db: AppDatabase, projectId: number) {
+    return exists(
+        db
+            .select({ id: projects.id })
+            .from(projects)
+            .where(
+                and(
+                    eq(projects.id, projectId),
+                    sql`json_type(${projects.surveySettings}, '$.evaluationOnly') IS NOT 'object'`,
+                ),
+            ),
+    );
+}
+
 export async function loadDashboard(db: AppDatabase, access?: TeacherAccess) {
     const projectIds =
         access && !isMaster(access) ? [...access.projectIds] : undefined;
