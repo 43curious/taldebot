@@ -4,31 +4,17 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { teacherSurveyHref } from '../../../lib/teacherSurveyTarget';
 import { entryLabel } from '../../../lib/entryProvenance';
 import { db } from '../../../lib/db';
-import {
-    projects,
-    students,
-    responses,
-    confirmedAssignments,
-} from '../../../../db/schema';
-import { eq, exists, getTableColumns } from 'drizzle-orm';
+import { loadProjectMonitor } from '../../../lib/projectMonitor';
 import { studentStatus, trackingSummary } from '../../../lib/tracking';
 
 const pid = Number(Astro.params.projectId);
 if (!Number.isInteger(pid) || pid < 1)
     return Astro.redirect('/admin/dashboard');
-const project = await db
-    .select({
-        ...getTableColumns(projects),
-        confirmed: exists(
-            db
-                .select({ id: confirmedAssignments.id })
-                .from(confirmedAssignments)
-                .where(eq(confirmedAssignments.projectId, pid)),
-        ).mapWith(Boolean),
-    })
-    .from(projects)
-    .where(eq(projects.id, pid))
-    .get();
+const { project, allStudents, responseEntries } = await loadProjectMonitor(
+    db,
+    Astro.locals.teacherAccess,
+    pid,
+);
 if (!project) return Astro.redirect('/admin/dashboard');
 if (project.surveySettings?.evaluationOnly)
     return Astro.redirect(
@@ -36,20 +22,6 @@ if (project.surveySettings?.evaluationOnly)
             ? `/admin/surveys/${project.surveySettings.activeSurveyId}`
             : `/admin/teams/${pid}/reflection`,
     );
-const [allStudents, responseEntries] = await Promise.all([
-    db.query.students.findMany({
-        where: eq(students.projectId, pid),
-        orderBy: (students, { asc }) => [asc(students.name)],
-    }),
-    db
-        .select({
-            studentId: responses.studentId,
-            entryProvenance: responses.entryProvenance,
-            completedAt: responses.completedAt,
-        })
-        .from(responses)
-        .where(eq(responses.projectId, pid)),
-]);
 const summary = trackingSummary(allStudents);
 const search = (Astro.url.searchParams.get('q') || '').trim();
 const requestedStatus = Astro.url.searchParams.get('status') || 'all';

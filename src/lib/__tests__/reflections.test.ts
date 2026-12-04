@@ -58,6 +58,7 @@ import {
     codeSurveyAudience,
 } from '../surveyCollections';
 import { createTeamEvaluation } from '../teamEvaluation';
+import { loadProjectMonitor } from '../projectMonitor';
 
 let f: Awaited<ReturnType<typeof testDatabase>>;
 beforeEach(async () => {
@@ -271,6 +272,14 @@ it('opens an evaluation directly for the teacher’s exact teams and restricts p
         overall_peers: { [iker.id]: 7 },
     });
     const current = await teachingAccess(s.db, s.teacher);
+    expect(await loadProjectMonitor(s.db, current, project!.id)).toMatchObject({
+        project: {
+            confirmed: true,
+            surveySettings: { activeSurveyId: id },
+        },
+        allStudents: [],
+        responseEntries: [],
+    });
     await expect(
         generateDraft(s.db, current, project!.id, 'v2'),
     ).rejects.toMatchObject({
