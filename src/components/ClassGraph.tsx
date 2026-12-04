@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Minus, Plus, Scan, Search, SlidersHorizontal, X } from 'lucide-react';
-import GraphCanvas, { graphColors } from './GraphCanvas';
+import GraphCanvas from './GraphCanvas';
 import type { GraphHandle } from './GraphCanvas';
 import type { Relationship, RelationshipKind } from '../lib/tracking';
 import type { GraphStudent } from '../lib/studentReport';
@@ -8,6 +8,12 @@ import { assessmentGroups } from '../lib/studentReport';
 import './ClassGraph.css';
 import {
     graphSkills,
+    connectionDirections,
+    graphRelationships,
+    relationshipKey,
+    relationshipKinds,
+    selectedConnections,
+    type DirectionFilter,
     graphSkillScore,
     incomingPreferences,
     graphTeamResultLabel,
@@ -26,32 +32,31 @@ interface Props {
     teamResults?: GraphTeamResult[];
     activitySelected?: boolean;
 }
-const kinds: Record<RelationshipKind, { label: string; color: string }> = {
-    comfort: { label: 'Konfort-zona', color: graphColors.positive },
-    preferWith: { label: 'Elkarrekin lan egin', color: graphColors.positive },
-    preferAvoid: {
-        label: 'Ikaslearen saiheste-hobespena',
-        color: graphColors.negative,
-    },
-    restriction: {
-        label: 'Derrigorrezko bereizketa',
-        color: graphColors.negative,
-    },
-};
-
 export default function ClassGraph({
-    students,
-    relationships,
+    students: roster,
+    relationships: links,
     fullScreen = false,
     sourceLabel,
     noSurvey = false,
     teamResults = [],
     activitySelected = false,
 }: Props) {
-    const [selectedId, setSelectedId] = useState<number | null>(null);
-    const [kind, setKind] = useState<RelationshipKind | 'positive' | 'all'>(
-        'all',
+    const students = useMemo(
+        () =>
+            roster.filter(
+                (student) =>
+                    !student.isExcluded &&
+                    student.profile?.inSurveyAudience !== false,
+            ),
+        [roster],
     );
+    const relationships = useMemo(
+        () => graphRelationships(students, links),
+        [students, links],
+    );
+    const [selectedId, setSelectedId] = useState<number | null>(null);
+    const [kind, setKind] = useState<RelationshipKind | 'all'>('all');
+    const [direction, setDirection] = useState<DirectionFilter>('both');
     const [search, setSearch] = useState('');
     const [collaborationView, setCollaborationView] = useState('all');
     const [toolsOpen, setToolsOpen] = useState(false);
@@ -114,19 +119,13 @@ export default function ClassGraph({
         selectedId === null ? undefined : studentMap.get(selectedId);
     const edges = useMemo(
         () =>
-            selectedId === null
-                ? []
-                : relationships.filter(
-                      (edge) =>
-                          (edge.source === selectedId ||
-                              edge.target === selectedId) &&
-                          (kind === 'all' ||
-                              (kind === 'positive'
-                                  ? edge.kind !== 'preferAvoid' &&
-                                    edge.kind !== 'restriction'
-                                  : edge.kind === kind)),
-                  ),
-        [relationships, kind, selectedId],
+            selectedConnections(
+                relationships,
+                selectedId,
+                kind,
+                kind === 'restriction' ? 'both' : direction,
+            ),
+        [relationships, selectedId, kind, direction],
     );
     const matchingIds = useMemo(
         () =>
@@ -141,16 +140,6 @@ export default function ClassGraph({
             ),
         [students, search],
     );
-    const reportEdges = selected?.profile?.relationships || relationships;
-    const outgoing = reportEdges.filter((edge) => edge.source === selectedId);
-    const incoming = reportEdges.filter((edge) => edge.target === selectedId);
-    const preferred = outgoing.filter(
-        (edge) => edge.kind !== 'preferAvoid' && edge.kind !== 'restriction',
-    );
-    const avoided = outgoing.filter(
-        (edge) => edge.kind === 'preferAvoid' || edge.kind === 'restriction',
-    );
-
     useEffect(() => {
         function escape(event: KeyboardEvent) {
             if (event.key === 'Escape') {
@@ -187,7 +176,10 @@ export default function ClassGraph({
             )}
             {students.length > 0 && (
                 <>
-                    <div className="graph-tools">
+                    <div
+                        className="graph-tools"
+                        data-open={toolsOpen || undefined}
+                    >
                         <button
                             type="button"
                             className="graph-icon-button graph-surface"
@@ -250,7 +242,7 @@ export default function ClassGraph({
                                 )}
                                 <div className="teacher-label">
                                     <label htmlFor={`${controlId}-kind`}>
-                                        Harremanak
+                                        Mapako lotura mota
                                     </label>
                                     <select
                                         id={`${controlId}-kind`}
@@ -262,21 +254,48 @@ export default function ClassGraph({
                                             )
                                         }
                                     >
-                                        <option value="all">Guztiak</option>
-                                        <option value="positive">
-                                            Lan-hobespenak
+                                        <option value="all">
+                                            Mota guztiak
                                         </option>
-                                        <option value="comfort">
-                                            Konfort-zona
+                                        {Object.entries(relationshipKinds).map(
+                                            ([id, appearance]) => (
+                                                <option key={id} value={id}>
+                                                    {appearance.label}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </div>
+                                <div className="teacher-label">
+                                    <label htmlFor={`${controlId}-direction`}>
+                                        Hautatutako ikaslearekiko noranzkoa
+                                    </label>
+                                    <select
+                                        id={`${controlId}-direction`}
+                                        value={
+                                            kind === 'restriction'
+                                                ? 'both'
+                                                : direction
+                                        }
+                                        disabled={kind === 'restriction'}
+                                        onChange={(event) =>
+                                            setDirection(
+                                                event.target
+                                                    .value as DirectionFilter,
+                                            )
+                                        }
+                                    >
+                                        <option value="both">
+                                            Irteerakoak eta sarrerakoak
                                         </option>
-                                        <option value="preferWith">
-                                            Elkarrekin lan egin
+                                        <option value="outgoing">
+                                            Irteerakoak soilik
                                         </option>
-                                        <option value="preferAvoid">
-                                            Saihestu
+                                        <option value="incoming">
+                                            Sarrerakoak soilik
                                         </option>
-                                        <option value="restriction">
-                                            Derrigorrezko murrizketak
+                                        <option value="reciprocal">
+                                            Elkarrekikoak soilik
                                         </option>
                                     </select>
                                 </div>
@@ -350,7 +369,7 @@ export default function ClassGraph({
                                 )}
                                 <div className="teacher-label">
                                     <label htmlFor={`${controlId}-incoming`}>
-                                        Sarrerako aukerak
+                                        Sarrerako aukeren kopuruak
                                     </label>
                                     <select
                                         id={`${controlId}-incoming`}
@@ -363,15 +382,17 @@ export default function ClassGraph({
                                         }
                                     >
                                         <option value="">Kopururik gabe</option>
-                                        <option value="comfort">
-                                            Konfort-zona
-                                        </option>
-                                        <option value="preferWith">
-                                            Elkarlan berriak
-                                        </option>
-                                        <option value="preferAvoid">
-                                            Saiheste-hobespenak
-                                        </option>
+                                        {(
+                                            [
+                                                'comfort',
+                                                'preferWith',
+                                                'preferAvoid',
+                                            ] as const
+                                        ).map((value) => (
+                                            <option key={value} value={value}>
+                                                {relationshipKinds[value].label}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
                                 {incomingSummary && (
@@ -384,7 +405,11 @@ export default function ClassGraph({
                                         </p>
                                         <ul className="mt-3 space-y-2">
                                             {students
-                                                .slice()
+                                                .filter((student) =>
+                                                    incomingSummary.counts.has(
+                                                        student.id,
+                                                    ),
+                                                )
                                                 .sort(
                                                     (a, b) =>
                                                         (incomingSummary.counts.get(
@@ -588,32 +613,12 @@ export default function ClassGraph({
                                   ? 'Klik egin ikasle batean fokua jartzeko'
                                   : 'Ez dago harreman-daturik oraindik.'}
                         </p>
-                        {selected && (
-                            <div className="graph-legend">
-                                <span>
-                                    <i
-                                        style={{
-                                            background: graphColors.positive,
-                                        }}
-                                    />
-                                    Hobespenak / Konfort-zona
-                                </span>
-                                <span>
-                                    <i
-                                        style={{
-                                            background: graphColors.negative,
-                                        }}
-                                    />
-                                    Saihestu / Bereizi
-                                </span>
-                            </div>
-                        )}
                     </div>
                 </>
             )}
             <span className="sr-only" role="status">
                 {selected
-                    ? `${selected.name}: ikaslearen txostena irekita.`
+                    ? `${selected.name}. Ikaslearen txostena irekita. ${edges.length} lotura ikusgai.`
                     : ''}
             </span>
             {selected && (
@@ -715,40 +720,142 @@ export default function ClassGraph({
                                 )}
                             </div>
                         )}
-                        <div className="graph-report-counts">
-                            <div>
-                                <strong>
-                                    {
-                                        new Set(
-                                            preferred.map(
-                                                (edge) => edge.target,
-                                            ),
-                                        ).size
-                                    }
-                                </strong>
-                                <span>Hobespenak</span>
-                            </div>
-                            <div>
-                                <strong>
-                                    {
-                                        new Set(
-                                            avoided.map((edge) => edge.target),
-                                        ).size
-                                    }
-                                </strong>
-                                <span>Saiheste-hobespenak / bereizketak</span>
-                            </div>
-                            <div>
-                                <strong>
-                                    {
-                                        new Set(
-                                            incoming.map((edge) => edge.source),
-                                        ).size
-                                    }
-                                </strong>
-                                <span>Sarrerako loturak</span>
-                            </div>
-                        </div>
+                        <details className="graph-report-section" open>
+                            <summary>
+                                Mapan ikusgai dauden loturak ({edges.length})
+                            </summary>
+                            {edges.length > 0 && (
+                                <div
+                                    className="graph-legend"
+                                    role="group"
+                                    aria-label="Ikusgai dauden loturen legenda"
+                                >
+                                    {[
+                                        ...new Set(
+                                            edges.map((edge) => edge.kind),
+                                        ),
+                                    ].map((kind) => (
+                                        <span key={kind}>
+                                            <i
+                                                aria-hidden="true"
+                                                style={{
+                                                    background:
+                                                        relationshipKinds[kind]
+                                                            .color,
+                                                }}
+                                            />
+                                            {relationshipKinds[kind].label}
+                                        </span>
+                                    ))}
+                                    {[
+                                        ...new Set(
+                                            edges.map((edge) => edge.direction),
+                                        ),
+                                    ].map((direction) => (
+                                        <span key={direction}>
+                                            <svg
+                                                aria-hidden="true"
+                                                width="22"
+                                                height="8"
+                                                viewBox="0 0 22 8"
+                                            >
+                                                <line
+                                                    x1="0"
+                                                    x2="22"
+                                                    y1="4"
+                                                    y2="4"
+                                                    stroke="currentColor"
+                                                    strokeDasharray={
+                                                        connectionDirections[
+                                                            direction
+                                                        ].dash
+                                                    }
+                                                />
+                                            </svg>
+                                            {
+                                                connectionDirections[direction]
+                                                    .label
+                                            }
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                            {edges.length ? (
+                                <ul>
+                                    {edges.map((edge) => {
+                                        const source = studentMap.get(
+                                            edge.source,
+                                        );
+                                        const target = studentMap.get(
+                                            edge.target,
+                                        );
+                                        const peer =
+                                            edge.source === selected.id
+                                                ? target
+                                                : source;
+                                        return (
+                                            <li key={relationshipKey(edge)}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        peer &&
+                                                        setSelectedId(peer.id)
+                                                    }
+                                                >
+                                                    <span>
+                                                        {source?.name}{' '}
+                                                        {edge.kind ===
+                                                        'restriction'
+                                                            ? '·'
+                                                            : '→'}{' '}
+                                                        {target?.name}
+                                                    </span>
+                                                    <span
+                                                        className="text-xs"
+                                                        style={{
+                                                            color: relationshipKinds[
+                                                                edge.kind
+                                                            ].color,
+                                                        }}
+                                                    >
+                                                        {
+                                                            relationshipKinds[
+                                                                edge.kind
+                                                            ].label
+                                                        }{' '}
+                                                        ·{' '}
+                                                        {
+                                                            connectionDirections[
+                                                                edge.direction
+                                                            ].label
+                                                        }
+                                                    </span>
+                                                </button>
+                                                {(edge.submittedAt ||
+                                                    edge.sourceLabel) && (
+                                                    <p className="pb-2 text-[11px] leading-relaxed text-slate-500">
+                                                        {edge.submittedAt
+                                                            ? new Date(
+                                                                  edge.submittedAt,
+                                                              ).toLocaleDateString(
+                                                                  'eu-ES',
+                                                              )
+                                                            : 'Data ezezaguna'}
+                                                        {edge.sourceLabel &&
+                                                            ` · ${edge.sourceLabel}`}
+                                                    </p>
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            ) : (
+                                <p className="py-2 text-xs text-slate-500">
+                                    Ez dago iragazki hauekin bat datorren
+                                    loturarik.
+                                </p>
+                            )}
+                        </details>
                         <section
                             className="graph-assessment"
                             aria-label="Autoebaluazioa"
@@ -829,124 +936,6 @@ export default function ClassGraph({
                                 </p>
                             )}
                         </section>
-                        {[
-                            {
-                                label: 'Hobespenak eta konfort-zona',
-                                edges: preferred,
-                                incoming: false,
-                            },
-                            {
-                                label: 'Saihestuak',
-                                edges: avoided,
-                                incoming: false,
-                            },
-                            {
-                                label: 'Sarrerako hobespenak',
-                                edges: incoming,
-                                incoming: true,
-                            },
-                        ].map((group) => (
-                            <details
-                                key={group.label}
-                                className="graph-report-section"
-                                open={group.incoming ? undefined : true}
-                            >
-                                <summary>{group.label}</summary>
-                                <ul>
-                                    {group.edges.map((edge) => {
-                                        const peer = studentMap.get(
-                                            group.incoming
-                                                ? edge.source
-                                                : edge.target,
-                                        );
-                                        const detail =
-                                            'peerName' in edge
-                                                ? edge
-                                                : undefined;
-                                        const peerId = group.incoming
-                                            ? edge.source
-                                            : edge.target;
-                                        return (
-                                            <li
-                                                key={`${edge.source}-${edge.target}-${edge.kind}`}
-                                            >
-                                                {peer ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            setSelectedId(
-                                                                peer.id,
-                                                            )
-                                                        }
-                                                    >
-                                                        <span>{peer.name}</span>
-                                                        <span
-                                                            className="text-xs"
-                                                            style={{
-                                                                color: kinds[
-                                                                    edge.kind
-                                                                ].color,
-                                                            }}
-                                                        >
-                                                            {
-                                                                kinds[edge.kind]
-                                                                    .label
-                                                            }
-                                                        </span>
-                                                    </button>
-                                                ) : (
-                                                    detail && (
-                                                        <p className="py-2 text-xs">
-                                                            {detail.accessible ? (
-                                                                <a
-                                                                    href={`/admin/students/${peerId}`}
-                                                                    className="text-teal-700"
-                                                                >
-                                                                    {
-                                                                        detail.peerName
-                                                                    }
-                                                                </a>
-                                                            ) : (
-                                                                detail.peerName
-                                                            )}{' '}
-                                                            ·{' '}
-                                                            {
-                                                                kinds[edge.kind]
-                                                                    .label
-                                                            }
-                                                        </p>
-                                                    )
-                                                )}
-                                                {detail && (
-                                                    <p className="pb-2 text-[11px] leading-relaxed text-slate-400">
-                                                        {edge.kind ===
-                                                        'restriction'
-                                                            ? 'Irakaslearen bereizketa'
-                                                            : group.incoming
-                                                              ? 'Kideak ikasle hau aukeratu du'
-                                                              : 'Ikasleak kidea aukeratu du'}{' '}
-                                                        ·{' '}
-                                                        {detail.submittedAt
-                                                            ? new Date(
-                                                                  detail.submittedAt,
-                                                              ).toLocaleDateString(
-                                                                  'eu-ES',
-                                                              )
-                                                            : 'Data ezezaguna'}{' '}
-                                                        · {detail.sourceLabel}
-                                                    </p>
-                                                )}
-                                            </li>
-                                        );
-                                    })}
-                                    {group.edges.length === 0 && (
-                                        <li className="py-2 text-xs text-slate-400">
-                                            Ez dago jasotako hobespenik.
-                                        </li>
-                                    )}
-                                </ul>
-                            </details>
-                        ))}
                         {selected.profile && (
                             <section className="graph-report-section">
                                 <h3>

@@ -62,11 +62,13 @@ Inkestaren orrian hautatu ikaslearen **Bete inkesta ikaslearen partez** ekintza.
 
 **Benetako elkarlana** galderak kide bakoitzarekin lan egin den edo inoiz ez den lan egin jasotzen du. Erantzun gabeko kidea ez da “inoiz ez” bihurtzen. Ikaslearen adierazpenak eta berretsitako talde-esleipenak beren iturri eta datarekin ageri dira, bat ez badatoz ere.
 
-## Maparen iragazki berriak
+## Harremanen maparen osagaia
 
-**Testuingurua** atalean aukeratu inkesta edo jarduera. **Mapa iragazi** menuan aukeratu gaitasuna eta gutxieneko puntuazioa (hasieran 7/10): burbuila urdinak autoebaluazio hori dutenak nabarmentzen ditu, ez gaitasun objektiboaren sailkapena. Ezezagunak ez dira nabarmentzen.
+Maparen osagaiak hautatutako testuinguruko ikasleak eta loturak jasotzen ditu. Hautatu ikasle bat haren loturak ikusteko. **Mapa iragazi** menuak konfort-zona berdez, lan-hobespenak morez eta saiheste-hobespenak gorriz bereizten ditu. Irakaslearen derrigorrezko bereizketak grisak dira.
 
-**Sarrerako aukerak** kontrolak hautatutako motaren kopuruak eta erantzun dutenen estaldura erakusten ditu, egungo klasearen barruan. Ez da etiketa iraunkorrik sortzen; erantzunik eza ez da baztertzea. Gaitasun-iragazkian gutxieneko puntuazioa betetzen duten ikasleen burbuila urdina da. Iragazkia kentzean taldearen edo egoeraren kolorea berreskuratzen da. Lotura berde/gorriak hautatutako ikaslearen hobespenak dira.
+Noranzko-iragazkian hautatu irteerakoak, sarrerakoak, biak edo elkarrekikoak soilik. Elkarrekiko lotura batean bi ikasleek batak bestea aukeratu dute, mota eta iturri-testuinguru berean. Marraren ereduak noranzkoa adierazten du, gezirik gabe. Txosteneko zerrendak mapako lotura berak erakusten ditu, nork nor aukeratu duen eta jatorria eta data zehaztuz. Eskatu edo jaso gabeko erantzunek ezezagun jarraitzen dute.
+
+**Sarrerako aukeren kopuruak** kontrolak hautatutako motaren kopuruak eta erantzun dutenen estaldura erakusten ditu. Gaitasun-iragazkiko burbuila urdinak hautatutako autoebaluazioaren gutxieneko puntuazioa betetzen duten ikasleak nabarmentzen ditu.
 
 **Testuingurua** atalean proiektua aukeratu, eta **Mapa iragazi → Taldeen emaitza** kontrolak berretsitako taldeak eta **Gordetako emaitza · v1 / v2** aukerak eskaintzen ditu, daudenean. Algoritmo bakoitzaren azken emaitza erakusten da, hautatutako datara artekoa data-iragazkia badago. Koloreak taldeko kideak alderatzeko dira; emaitza aldatzeak ez du algoritmoa berriz exekutatzen. Berretsitako esleipena lehenesten da; zirriborroak esplizituki hautatu behar dira eta ez dira esleipen-historia edo benetako elkarlan bihurtzen. **Talde-kolorerik gabe** aukerak koloreak kentzen ditu. Jatorrizko v1/v2 taldeak inportatutako zirriborro gisa gordeta daude.
 

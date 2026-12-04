@@ -40,6 +40,7 @@ export interface ProfileRelationship {
     kind: PreferenceKind | 'restriction';
     submittedAt: string | null;
     sourceLabel: string;
+    contextKey?: string;
     scope: 'period' | 'project';
     incoming: boolean;
     accessible: boolean;
@@ -543,6 +544,14 @@ export async function loadStudentProfiles(
                     kind: choice.kind,
                     submittedAt: source.submittedAt,
                     sourceLabel: knowledgeSourceLabel(source),
+                    contextKey: source.surveyId
+                        ? `${source.academicPeriod}:survey:${source.surveyId}`
+                        : source.projectId && source.scope === 'project'
+                          ? `${source.academicPeriod}:project:${source.projectId}`
+                          : source.scope === 'period' &&
+                              source.academicPeriod !== 'legacy'
+                            ? `${source.academicPeriod}:period`
+                            : `submission:${source.id}`,
                     scope: source.scope,
                 });
             }

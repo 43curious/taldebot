@@ -10,8 +10,13 @@ import type { GraphPoint } from '../lib/graphLayout';
 import type { GraphStudent } from '../lib/studentReport';
 import { graphStudentName } from '../lib/studentReport';
 import type { Relationship } from '../lib/tracking';
+import {
+    connectionDirections,
+    relationshipKey,
+    relationshipKinds,
+    type GraphConnection,
+} from '../lib/sociogram';
 
-export const graphColors = { positive: '#16a34a', negative: '#dc2626' };
 export interface GraphHandle {
     fit(): void;
     zoom(factor: number): void;
@@ -19,7 +24,7 @@ export interface GraphHandle {
 interface Props {
     students: GraphStudent[];
     relationships: Relationship[];
-    edges: Relationship[];
+    edges: GraphConnection[];
     selectedId: number | null;
     matchingIds: Set<number>;
     highlightedIds?: Set<number>;
@@ -32,9 +37,20 @@ interface Camera {
     y: number;
     zoom: number;
 }
-const edgeKey = (edge: Relationship) =>
-    `${edge.source}-${edge.target}-${edge.kind}`;
 const clampZoom = (zoom: number) => Math.max(0.2, Math.min(3, zoom));
+
+function connectionPath(
+    a: Pick<GraphPoint, 'x' | 'y'>,
+    b: Pick<GraphPoint, 'x' | 'y'>,
+    edge: GraphConnection,
+) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const offset =
+        (edge.offset * Math.sign(edge.target - edge.source)) /
+        (Math.hypot(dx, dy) || 1);
+    return `M ${a.x} ${a.y} Q ${(a.x + b.x) / 2 - dy * offset} ${(a.y + b.y) / 2 + dx * offset} ${b.x} ${b.y}`;
+}
 
 // React owns selection and accessibility. Continuous motion writes only SVG geometry.
 const GraphCanvas = forwardRef<GraphHandle, Props>(function GraphCanvas(
@@ -66,6 +82,10 @@ const GraphCanvas = forwardRef<GraphHandle, Props>(function GraphCanvas(
                 points.map((point) => [point.id, { x: point.x, y: point.y }]),
             ),
         [points],
+    );
+    const names = useMemo(
+        () => new Map(students.map((student) => [student.id, student.name])),
+        [students],
     );
     const displayEdges = useRef(edges);
     const selectCallback = useRef(onSelect);
@@ -132,11 +152,8 @@ const GraphCanvas = forwardRef<GraphHandle, Props>(function GraphCanvas(
                         b = byId.get(edge.target);
                     if (a && b)
                         edgeRefs.current
-                            .get(edgeKey(edge))
-                            ?.setAttribute(
-                                'd',
-                                `M ${a.x} ${a.y} L ${b.x} ${b.y}`,
-                            );
+                            .get(relationshipKey(edge))
+                            ?.setAttribute('d', connectionPath(a, b, edge));
                 }
                 geometryDirty = false;
             }
@@ -416,32 +433,35 @@ const GraphCanvas = forwardRef<GraphHandle, Props>(function GraphCanvas(
                     const a = initialPoints.get(edge.source),
                         b = initialPoints.get(edge.target);
                     if (!a || !b) return null;
+                    const kind = relationshipKinds[edge.kind];
+                    const direction = connectionDirections[edge.direction];
+                    const source = names.get(edge.source);
+                    const target = names.get(edge.target);
                     return (
                         <path
-                            key={edgeKey(edge)}
+                            key={relationshipKey(edge)}
                             ref={(element) => {
                                 if (element)
                                     edgeRefs.current.set(
-                                        edgeKey(edge),
+                                        relationshipKey(edge),
                                         element,
                                     );
-                                else edgeRefs.current.delete(edgeKey(edge));
+                                else
+                                    edgeRefs.current.delete(
+                                        relationshipKey(edge),
+                                    );
                             }}
-                            d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`}
+                            d={connectionPath(a, b, edge)}
                             fill="none"
-                            stroke={
-                                edge.kind === 'preferAvoid' ||
-                                edge.kind === 'restriction'
-                                    ? graphColors.negative
-                                    : graphColors.positive
-                            }
+                            stroke={kind.color}
                             strokeWidth="1.8"
                             vectorEffect="non-scaling-stroke"
-                            strokeDasharray={
-                                edge.kind === 'preferAvoid' ||
+                            strokeDasharray={direction.dash}
+                            role="img"
+                            aria-label={
                                 edge.kind === 'restriction'
-                                    ? '4 5'
-                                    : undefined
+                                    ? `${kind.label}. ${source} eta ${target}.`
+                                    : `${kind.label}. ${direction.label}. Aukeratu duena · ${source}. Aukeratutako kidea · ${target}.`
                             }
                             opacity=".9"
                             pointerEvents="none"

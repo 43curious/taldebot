@@ -41,6 +41,8 @@ export interface Relationship {
     accessible?: boolean;
     submittedAt?: string | null;
     sourceLabel?: string;
+    // Omit for links from a single already-scoped graph. Mixed history needs its source context.
+    contextKey?: string;
 }
 interface PreferenceResponse {
     studentId: number | null;
