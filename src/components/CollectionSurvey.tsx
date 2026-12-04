@@ -1,15 +1,9 @@
-import {
-    reflectionCopy,
-    type AgreementAnswer,
-} from '../lib/reflectionQuestionnaire';
+import type { AgreementAnswer } from '../lib/reflectionQuestionnaire';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { SkillSlider } from './SkillSlider';
 import { MultiSelect } from './MultiSelect';
-import {
-    surveyCopy,
-    type Question,
-    type QuestionAnswers,
-} from '../lib/questionnaires';
+import { reflectionCopy, surveyCopy } from '../lib/questionnaireCopy';
+import type { Question, QuestionAnswers } from '../lib/questionnaires';
 import type { Language } from '../lib/i18n';
 import type { PreferenceKind } from '../lib/trackingTypes';
 import type { TeacherSurveyTarget } from '../lib/teacherSurveyTarget';

@@ -28,7 +28,10 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
             version,
             optionsSchema.parse(form),
         );
-        return redirect(`/admin/teams/${projectId}?version=${version}`);
+        const destination = `/admin/teams/${projectId}?version=${version}`;
+        return request.headers.get('accept')?.includes('application/json')
+            ? Response.json({ url: destination })
+            : redirect(destination);
     } catch (error) {
         return routeError(error);
     }

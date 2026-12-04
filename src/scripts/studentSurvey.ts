@@ -20,7 +20,22 @@ if (form) {
     const feedback = form.querySelector<HTMLElement>(
         '[data-submission-error]',
     )!;
+    const skillSliders = [
+        ...form.querySelectorAll<HTMLInputElement>('input[type="range"]'),
+    ];
     let currentSection = '1';
+
+    const syncSkillValue = (slider: HTMLInputElement) => {
+        const output = form.querySelector<HTMLOutputElement>(
+            `output[for="${CSS.escape(slider.id)}"]`,
+        );
+        if (output) output.value = slider.value;
+    };
+    form.addEventListener('input', ({ target }) => {
+        if (target instanceof HTMLInputElement && target.type === 'range')
+            syncSkillValue(target);
+    });
+    skillSliders.forEach(syncSkillValue);
 
     function validateIdentity() {
         next.disabled =
@@ -94,11 +109,7 @@ if (form) {
                         return;
                 }
                 if (currentSection === '3') {
-                    const unchanged = [
-                        ...form.querySelectorAll<HTMLInputElement>(
-                            'input[type="range"]',
-                        ),
-                    ].every(
+                    const unchanged = skillSliders.every(
                         (slider) =>
                             Number(slider.value) === skillScale.defaultValue,
                     );

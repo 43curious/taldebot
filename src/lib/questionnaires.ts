@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { localizedSkillGroups } from './skills';
-import { t, type Language } from './i18n';
 import type {
     AgreementAnswer,
     ActivityCollaborationAnswer,
 } from './reflectionQuestionnaire';
-import type { PreferenceKind } from './trackingTypes';
 import { criterionId } from './reflectionRubric';
+
+export { standardQuestions } from './questionnaireDefaults';
 
 const wording = z.object({
     eu: z.string().trim().min(1).max(500),
@@ -174,86 +174,3 @@ export type SurveyAudienceSnapshot = {
     groupIds: number[];
     groupNames: string[];
 };
-export function standardQuestions(): Question[] {
-    const eu = localizedSkillGroups('eu'),
-        en = localizedSkillGroups('en');
-    return [
-        ...eu.flatMap((group, index) =>
-            group.skills.map((skill, skillIndex): Question => ({
-                type: 'skill',
-                key: skill.name,
-                label: {
-                    eu: skill.label,
-                    en: en[index].skills[skillIndex].label,
-                },
-                explanation: {
-                    eu: skill.description,
-                    en: en[index].skills[skillIndex].description,
-                },
-            })),
-        ),
-        ...(['comfort', 'preferWith', 'preferAvoid'] as PreferenceKind[]).map(
-            (key): Question => ({
-                type: 'preference',
-                key,
-                label: {
-                    eu: t('eu').groupDynamics[key].label,
-                    en: t('en').groupDynamics[key].label,
-                },
-                explanation: {
-                    eu: t('eu').groupDynamics[key].placeholder,
-                    en: t('en').groupDynamics[key].placeholder,
-                },
-            }),
-        ),
-        {
-            type: 'collaboration',
-            key: 'collaboration',
-            label: { eu: 'Benetako elkarlana', en: 'Actual collaboration' },
-            explanation: {
-                eu: 'Adierazi kide bakoitzarekin benetan lan egin duzun edo inoiz ez duzun lan egin. Utzi erantzun gabe ziur ez bazaude. Talde berean esleituta egotea ez da berez elkarlana.',
-                en: 'For each peer, report whether you have actually worked together or have never worked together. Leave unanswered if unsure. Being assigned to the same team is separate evidence.',
-            },
-        },
-    ];
-}
-export const surveyCopy = (lang: Language) =>
-    lang === 'en'
-        ? {
-              title: 'Survey',
-              privacy:
-                  'Your currently responsible teachers and master administrators can see these answers.',
-              consent:
-                  'I agree to use these answers for student follow-up and team formation.',
-              send: 'Submit answers',
-              sending: 'Submitting…',
-              error: 'Unable to save. Check your answers and try again.',
-              done: 'Answers submitted',
-              doneNote:
-                  'Thank you. Your answers were saved with the questionnaire version you answered.',
-              unknown: 'I cannot assess this yet',
-              max: 'Maximum',
-              unasked: 'Unanswered',
-              worked: 'We have worked together',
-              never: 'We have never worked together',
-              scale: 'Self-assessment · 1–10 · Not an academic grade.',
-          }
-        : {
-              title: 'Inkesta',
-              privacy:
-                  'Zure egungo irakasle arduradunek eta master administratzaileek ikus ditzakete erantzun hauek.',
-              consent:
-                  'Erantzunak jarraipenerako eta taldeak osatzeko erabiltzea onartzen dut.',
-              send: 'Erantzunak bidali',
-              sending: 'Bidaltzen…',
-              error: 'Ezin izan da gorde. Egiaztatu erantzunak eta saiatu berriro.',
-              done: 'Erantzunak bidali dira',
-              doneNote:
-                  'Eskerrik asko. Erantzunak bete duzun galdera-sortaren bertsioarekin gorde dira.',
-              unknown: 'Oraindik ezin dut baloratu',
-              max: 'Gehienez',
-              unasked: 'Erantzunik gabe',
-              worked: 'Elkarrekin lan egin dugu',
-              never: 'Inoiz ez dugu elkarrekin lan egin',
-              scale: 'Autoebaluazioa · 1–10 · Ez da nota akademikoa.',
-          };

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { ArrowUp, ArrowDown, Plus, X } from 'lucide-react';
-import { standardQuestions, type Question } from '../lib/questionnaires';
+import { standardQuestions } from '../lib/questionnaireDefaults';
+import type { Question } from '../lib/questionnaires';
 import type { SurveyPhase } from '../lib/projectQuestionnaires';
 
 interface Props {

@@ -970,15 +970,16 @@ const generationError = Astro.url.searchParams.get('error') === 'no-students';
                     }
                     const response = await fetch(form.action, {
                         method: 'POST',
+                        headers: { Accept: 'application/json' },
                         body: new FormData(form),
                     });
-                    if (!response.ok) {
-                        const result = await response.json();
+                    const result = await response.json().catch(() => null);
+                    if (!response.ok || typeof result?.url !== 'string') {
                         throw new Error(
-                            result.error || 'Ezin izan da zirriborroa sortu.',
+                            result?.error || 'Ezin izan da zirriborroa sortu.',
                         );
                     }
-                    window.location.assign(response.url);
+                    window.location.assign(result.url);
                 } catch (error) {
                     feedback.textContent =
                         error instanceof Error

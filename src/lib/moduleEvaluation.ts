@@ -1,8 +1,5 @@
-import {
-    standardQuestions,
-    type Question,
-    type QuestionAnswers,
-} from './questionnaires';
+import { standardQuestions } from './questionnaireDefaults';
+import type { Question, QuestionAnswers } from './questionnaires';
 import type { ReflectionAssignment } from './reflectionQuestionnaire';
 
 export const isModuleEvaluation = (questions: Question[]) =>

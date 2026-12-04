@@ -1,5 +1,5 @@
 import type { Question, SurveyAudienceSnapshot } from './questionnaires';
-import type { Language } from './i18n';
+import { reflectionCopy } from './questionnaireCopy';
 import {
     defaultRubric,
     rubricQuestions,
@@ -169,46 +169,6 @@ export function reflectionQuestions(
         },
     ];
 }
-export const reflectionCopy = (lang: Language) =>
-    lang === 'en'
-        ? {
-              anchors: [
-                  'Strongly disagree',
-                  'Disagree',
-                  'Neither agree nor disagree',
-                  'Agree',
-                  'Strongly agree',
-              ],
-              unknown: 'Unanswered / unknown',
-              cannot: 'Cannot assess',
-              absent: 'Did not participate',
-              yes: 'Yes',
-              no: 'No',
-              unsure: 'Unsure',
-              privacy:
-                  'These are named accounts, visible to your currently responsible teachers and master administrators. Peers cannot read your answers. They are not academic grades.',
-              context:
-                  'Reviewed assignment; this does not prove actual collaboration.',
-          }
-        : {
-              anchors: [
-                  'Erabat desados',
-                  'Desados',
-                  'Ez ados ez desados',
-                  'Ados',
-                  'Erabat ados',
-              ],
-              unknown: 'Erantzunik gabe / ezezaguna',
-              cannot: 'Ezin dut baloratu',
-              absent: 'Ez dut parte hartu',
-              yes: 'Bai',
-              no: 'Ez',
-              unsure: 'Ez nago ziur',
-              privacy:
-                  'Izen-abizenekin jasotako kontuak dira: zure egungo irakasle arduradunek eta master administratzaileek ikus ditzakete. Kideek ezin dituzte zure erantzunak irakurri. Ez dira nota akademikoak.',
-              context:
-                  'Berrikusitako esleipena; honek ez du benetako elkarlana frogatzen.',
-          };
 export function reflectionTeam(
     snapshot: ReflectionAssignment | null,
     studentId: number,

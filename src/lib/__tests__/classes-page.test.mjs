@@ -1114,6 +1114,9 @@ it('keeps class and dashboard actions available after a real login', async () =>
             },
         );
         expect(randomDraft.status).toBe(302);
+        expect(randomDraft.headers.get('location')).toBe(
+            `/admin/teams/${formationProject}?version=v2`,
+        );
         const teamsPage = await fetch(
             `${base}/admin/teams/${formationProject}`,
             { headers: { cookie } },
@@ -1213,7 +1216,7 @@ it('keeps class and dashboard actions available after a real login', async () =>
             `${base}/api/admin/generate-teams?projectId=${formationProject}`,
             {
                 method: 'POST',
-                headers: { cookie, origin: base },
+                headers: { cookie, origin: base, accept: 'application/json' },
                 redirect: 'manual',
                 body: new URLSearchParams({
                     method: 'location',
@@ -1221,7 +1224,11 @@ it('keeps class and dashboard actions available after a real login', async () =>
                 }),
             },
         );
-        expect(geographicDraft.status).toBe(302);
+        expect(geographicDraft.status).toBe(200);
+        expect(geographicDraft.headers.get('location')).toBeNull();
+        expect(await geographicDraft.json()).toEqual({
+            url: `/admin/teams/${formationProject}?version=v2`,
+        });
         const townTeams = await fetch(
             `${base}/admin/teams/${formationProject}`,
             { headers: { cookie } },
