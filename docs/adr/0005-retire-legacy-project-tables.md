@@ -1,0 +1,12 @@
+# Retire the legacy project tables in phases
+
+Four tables predate durable student records: `students`, `responses`, `teams` and `team_history`. Survey submission still writes `responses` alongside `assessments` and `preference_submissions` (linked by `legacy_response_id`), and formation still writes `teams` alongside `team_drafts`. Each pair of writes must agree, and every reader has to choose one of them. They are retired one table at a time, each as its own change: backfill, move the readers, stop the writes, then drop the table after a backup and a release with no reads. No phase removes a confirmed assignment, a dated submission or the provenance of a legacy row.
+
+## Phases
+
+1. **`team_history`: drop.** Nothing reads or writes it; pair history comes from confirmed assignments (ADR 0004). Before dropping it, count its rows in production and keep an export, because rows from before confirmed assignments are not migrated.
+2. **`teams` → `team_drafts.allocation`.** Readers: `savedTeamPage`, `reflectionIndex`, `reflections`, `projectData`, `formation` (current draft lookup), `export-data`, `export-teams-txt`. Backfill a `legacy-draft` row in `team_drafts` for every project whose `teams` rows have no `draft_id`, converting participant IDs to student IDs through `students.student_record_id`, and skip ambiguous rows rather than guessing. Then move each reader, stop the write in `persistDraft`, and drop the table.
+3. **`responses` → `assessments` and `preference_submissions`.** Readers: `projectData`, `projectMonitor`, `projectQuestionnaires`, `projectLifecycle`, `evaluationPreparation`, `studentReport`, the monitor questions page, the teams page and `export-data`. `evaluationPreparation` already finds responses without linked rows; backfill those first. Then move the readers, change `resetSurvey` to withdraw by project instead of by `legacy_response_id`, stop the write in `submitSurvey`, and drop the table. Keep `legacy_response_id` as provenance.
+4. **`students` stays, renamed later.** It is not legacy: it is the per-project participant snapshot of ADR 0001, referenced by `update_requests.participant_id`, draft snapshots and saved allocations. Once phases 2 and 3 are done, consider renaming it to `project_participants` and deriving `has_completed` from submissions; the rename is a separate decision.
+
+Each phase is tested against a copy of production data: row counts before and after, and the team, report and export pages for a confirmed project, a draft-only project and a legacy project with no draft.
