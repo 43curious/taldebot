@@ -1,3 +1,4 @@
+import { showStudentRelationships } from '../../../lib/studentPrivacy';
 import type { APIRoute } from 'astro';
 import { parseId, routeError } from '../../../lib/input';
 import { indexResponses } from '../../../lib/projectData';
@@ -129,21 +130,26 @@ export const GET: APIRoute = async ({ request }) => {
                         : '',
                 Absent: student.isExcluded ? 'BAI' : 'EZ',
                 Taldea: team?.teamNumber || 'Esleitu gabe',
-                Gustukoak: resp
-                    ? resp.preferWith
-                          .map((id) => studentMap.get(id) || id)
-                          .join(', ')
-                    : '---',
-                Saihestu: resp
-                    ? resp.preferAvoid
-                          .map((id) => studentMap.get(id) || id)
-                          .join(', ')
-                    : '---',
-                Ezagunak: resp
-                    ? resp.comfort
-                          .map((id) => studentMap.get(id) || id)
-                          .join(', ')
-                    : '---',
+                // Students' relationship choices stay private for now.
+                ...(showStudentRelationships
+                    ? {
+                          Gustukoak: resp
+                              ? resp.preferWith
+                                    .map((id) => studentMap.get(id) || id)
+                                    .join(', ')
+                              : '---',
+                          Saihestu: resp
+                              ? resp.preferAvoid
+                                    .map((id) => studentMap.get(id) || id)
+                                    .join(', ')
+                              : '---',
+                          Ezagunak: resp
+                              ? resp.comfort
+                                    .map((id) => studentMap.get(id) || id)
+                                    .join(', ')
+                              : '---',
+                      }
+                    : {}),
                 ...Object.fromEntries(
                     scoredSkills(resp ?? {}).map((skill) => [
                         skill.label,

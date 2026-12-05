@@ -1,4 +1,4 @@
-import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, notInArray, or, sql } from 'drizzle-orm';
 import {
     questionnaires,
     questionnaireVersions,
@@ -52,6 +52,11 @@ export async function loadSurveyCards(
                     ? eq(surveyCollections.classId, classId)
                     : undefined,
                 kind ? eq(surveyCollections.kind, kind) : undefined,
+                // A project's team survey is followed from the project.
+                or(
+                    eq(surveyCollections.kind, 'reflection'),
+                    isNull(surveyCollections.projectId),
+                ),
             ),
         )
         .orderBy(desc(surveyCollections.launchedAt));

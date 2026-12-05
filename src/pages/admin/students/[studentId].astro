@@ -21,6 +21,7 @@ import { addRestriction, withdrawRestriction } from '../../../lib/pairingRules';
 import { positiveId } from '../../../lib/input';
 import { updateStudentLocation } from '../../../lib/studentLocations';
 import { requireSurvey } from '../../../lib/surveyCollections';
+import { showStudentRelationships } from '../../../lib/studentPrivacy';
 const id = Number(Astro.params.studentId);
 const access = Astro.locals.teacherAccess;
 requireStudent(access, id);
@@ -248,7 +249,12 @@ const draft = (key: string, fallback: string) =>
                 </div>
             </form>
         </details>
-        <div class="grid items-start gap-5 lg:grid-cols-2">
+        <div
+            class:list={[
+                'grid items-start gap-5',
+                { 'lg:grid-cols-2': showStudentRelationships },
+            ]}
+        >
             <section class="teacher-panel p-5">
                 <h2 class="text-base">Autoebaluazioa</h2>
                 <p class="mt-1 text-xs text-slate-500">
@@ -288,95 +294,97 @@ const draft = (key: string, fallback: string) =>
                     Proiektuarekiko motibazioa bere proiektuaren historian dago.
                 </p>
             </section>
-            <section class="teacher-panel p-5">
-                <h2 class="text-base">
-                    {historical
-                        ? 'Azken harreman-erantzunak · Historia'
-                        : 'Lan-hobespenak'}
-                </h2>
-                <p class="mt-2 text-xs text-slate-500">
-                    {profile.relationshipPreference
-                        ? `${date(profile.relationshipPreference.submittedAt)} · ${knowledgeSourceLabel(profile.relationshipPreference)}`
-                        : 'Ez dago testuinguru honetako harreman-erantzun osorik.'}
-                </p>
-                {historical && (
+            {showStudentRelationships && (
+                <section class="teacher-panel p-5">
+                    <h2 class="text-base">
+                        {historical
+                            ? 'Azken harreman-erantzunak · Historia'
+                            : 'Lan-hobespenak'}
+                    </h2>
                     <p class="mt-2 text-xs text-slate-500">
-                        Azken bidalketa osoa erakusten da. Aurreko erantzunak ez
-                        dira egungo hobespen bihurtzen; erantzunik ez izatea ez
-                        da baztertzea.
+                        {profile.relationshipPreference
+                            ? `${date(profile.relationshipPreference.submittedAt)} · ${knowledgeSourceLabel(profile.relationshipPreference)}`
+                            : 'Ez dago testuinguru honetako harreman-erantzun osorik.'}
                     </p>
-                )}
-                {profile.needsReview && (
-                    <p class="mt-2 text-xs text-amber-700">
-                        Eskatu ikasleari hobespenak berrikusteko.
-                    </p>
-                )}
-                <ul class="mt-4 divide-y divide-slate-100">
-                    {profile.relationships
-                        .filter((link) => !link.incoming)
-                        .map((link) => (
-                            <li class="py-3 text-sm">
-                                <p>
-                                    {link.accessible ? (
-                                        <a
-                                            href={`/admin/students/${link.target}`}
-                                            class="text-teal-700"
-                                        >
-                                            {link.peerName}
-                                        </a>
-                                    ) : (
-                                        link.peerName
-                                    )}
-                                    <span
-                                        class:list={[
-                                            'ml-3 text-xs',
-                                            [
-                                                'preferAvoid',
-                                                'restriction',
-                                            ].includes(link.kind)
-                                                ? 'text-red-700'
-                                                : 'text-teal-700',
-                                        ]}
-                                    >
-                                        {link.kind === 'comfort'
-                                            ? 'Konfort-zona'
-                                            : link.kind === 'preferWith'
-                                              ? 'Elkarlana'
-                                              : link.kind === 'preferAvoid'
-                                                ? 'Ikaslearen saiheste-hobespena'
-                                                : 'Irakaslearen derrigorrezko murrizketa'}
-                                    </span>
-                                </p>
-                                <p class="mt-1 text-xs text-slate-500">
-                                    {link.kind === 'restriction'
-                                        ? 'Irakasleak bikotea bereizi du'
-                                        : 'Ikasle honetatik kidera'}{' '}
-                                    · {date(link.submittedAt)} ·{' '}
-                                    {link.sourceLabel}
-                                    {link.reviewAt &&
-                                        ` · berrikuspena: ${link.reviewAt}`}
-                                </p>
-                            </li>
-                        ))}
-                </ul>
-                <details class="mt-4">
-                    <summary class="cursor-pointer text-xs text-slate-500">
-                        Sarrerako hobespenak
-                    </summary>
-                    <ul class="mt-3 space-y-2">
+                    {historical && (
+                        <p class="mt-2 text-xs text-slate-500">
+                            Azken bidalketa osoa erakusten da. Aurreko
+                            erantzunak ez dira egungo hobespen bihurtzen;
+                            erantzunik ez izatea ez da baztertzea.
+                        </p>
+                    )}
+                    {profile.needsReview && (
+                        <p class="mt-2 text-xs text-amber-700">
+                            Eskatu ikasleari hobespenak berrikusteko.
+                        </p>
+                    )}
+                    <ul class="mt-4 divide-y divide-slate-100">
                         {profile.relationships
-                            .filter((link) => link.incoming)
+                            .filter((link) => !link.incoming)
                             .map((link) => (
-                                <li class="text-xs text-slate-600">
-                                    {link.peerName} → {profile.person.name} ·{' '}
-                                    {labels[link.kind]} ·{' '}
-                                    {date(link.submittedAt)} ·{' '}
-                                    {link.sourceLabel}
+                                <li class="py-3 text-sm">
+                                    <p>
+                                        {link.accessible ? (
+                                            <a
+                                                href={`/admin/students/${link.target}`}
+                                                class="text-teal-700"
+                                            >
+                                                {link.peerName}
+                                            </a>
+                                        ) : (
+                                            link.peerName
+                                        )}
+                                        <span
+                                            class:list={[
+                                                'ml-3 text-xs',
+                                                [
+                                                    'preferAvoid',
+                                                    'restriction',
+                                                ].includes(link.kind)
+                                                    ? 'text-red-700'
+                                                    : 'text-teal-700',
+                                            ]}
+                                        >
+                                            {link.kind === 'comfort'
+                                                ? 'Konfort-zona'
+                                                : link.kind === 'preferWith'
+                                                  ? 'Elkarlana'
+                                                  : link.kind === 'preferAvoid'
+                                                    ? 'Ikaslearen saiheste-hobespena'
+                                                    : 'Irakaslearen derrigorrezko murrizketa'}
+                                        </span>
+                                    </p>
+                                    <p class="mt-1 text-xs text-slate-500">
+                                        {link.kind === 'restriction'
+                                            ? 'Irakasleak bikotea bereizi du'
+                                            : 'Ikasle honetatik kidera'}{' '}
+                                        · {date(link.submittedAt)} ·{' '}
+                                        {link.sourceLabel}
+                                        {link.reviewAt &&
+                                            ` · berrikuspena: ${link.reviewAt}`}
+                                    </p>
                                 </li>
                             ))}
                     </ul>
-                </details>
-            </section>
+                    <details class="mt-4">
+                        <summary class="cursor-pointer text-xs text-slate-500">
+                            Sarrerako hobespenak
+                        </summary>
+                        <ul class="mt-3 space-y-2">
+                            {profile.relationships
+                                .filter((link) => link.incoming)
+                                .map((link) => (
+                                    <li class="text-xs text-slate-600">
+                                        {link.peerName} → {profile.person.name}{' '}
+                                        · {labels[link.kind]} ·{' '}
+                                        {date(link.submittedAt)} ·{' '}
+                                        {link.sourceLabel}
+                                    </li>
+                                ))}
+                        </ul>
+                    </details>
+                </section>
+            )}
         </div>
         <section class="teacher-panel mb-6 p-4 sm:p-5">
             <h2 class="mb-3 text-base">Talde-lanaren balorazioak</h2>
@@ -386,7 +394,7 @@ const draft = (key: string, fallback: string) =>
                         <li class="py-3">
                             <a
                                 class="inline-flex min-h-11 items-center text-sm text-teal-700"
-                                href={`/admin/surveys/${survey.id}#student-${id}`}
+                                href={`/admin/surveys/${survey.id}?team=${reflectionTeam(survey.assignmentSnapshot, id)?.teamNumber ?? ''}#student-${id}`}
                             >
                                 {survey.projectName} ·{' '}
                                 {
@@ -414,53 +422,57 @@ const draft = (key: string, fallback: string) =>
                 </p>
             )}
         </section>
-        <section class="teacher-panel mt-5 p-5">
-            <h2 class="text-base">Ikasleek adierazitako benetako elkarlana</h2>
-            <p class="mt-2 text-xs leading-relaxed text-slate-500">
-                Ikaslearen adierazpena da, ez TaldeBOTen esleipena. Erantzunik
-                eza ez da inoiz elkarrekin lan egin ez izana. Kontrako
-                adierazpenak eta esleipenak beren iturri eta datarekin gordetzen
-                dira.
-            </p>
-            {selectedSurvey && (
-                <p class="mt-2 text-xs text-slate-500">
-                    {selectedSurvey.survey.name} · v
-                    {selectedSurvey.version.version} ·{' '}
-                    <a
-                        href={`/admin/surveys/${selectedSurvey.survey.id}`}
-                        class="text-teal-700"
-                    >
-                        Jatorrizko erantzunak ikusi →
-                    </a>
+        {showStudentRelationships && (
+            <section class="teacher-panel mt-5 p-5">
+                <h2 class="text-base">
+                    Ikasleek adierazitako benetako elkarlana
+                </h2>
+                <p class="mt-2 text-xs leading-relaxed text-slate-500">
+                    Ikaslearen adierazpena da, ez TaldeBOTen esleipena.
+                    Erantzunik eza ez da inoiz elkarrekin lan egin ez izana.
+                    Kontrako adierazpenak eta esleipenak beren iturri eta
+                    datarekin gordetzen dira.
                 </p>
-            )}
-            <ul class="mt-4 divide-y divide-slate-100">
-                {profile.collaborations.map((row) => (
-                    <li class="py-3 text-sm">
-                        <p>
-                            {row.incoming
-                                ? `${row.peerName} → ${profile.person.name}`
-                                : `${profile.person.name} → ${row.peerName}`}{' '}
-                            ·{' '}
-                            {row.answer === 'worked'
-                                ? 'Elkarrekin lan egin dute (adierazita)'
-                                : 'Inoiz ez dute elkarrekin lan egin (adierazita)'}
-                        </p>
-                        <p class="mt-1 text-xs text-slate-500">
-                            {date(row.submittedAt)} · {row.surveyName} ·{' '}
-                            {row.questionnaireVersion}
-                            {' · '}
-                            {entryLabel(row.entryProvenance)}
-                        </p>
-                    </li>
-                ))}
-            </ul>
-            {!profile.collaborations.length && (
-                <p class="mt-3 text-sm text-slate-500">
-                    Ez dago elkarlan-adierazpenik hautatutako testuinguruan.
-                </p>
-            )}
-        </section>
+                {selectedSurvey && (
+                    <p class="mt-2 text-xs text-slate-500">
+                        {selectedSurvey.survey.name} · v
+                        {selectedSurvey.version.version} ·{' '}
+                        <a
+                            href={`/admin/surveys/${selectedSurvey.survey.id}`}
+                            class="text-teal-700"
+                        >
+                            Jatorrizko erantzunak ikusi →
+                        </a>
+                    </p>
+                )}
+                <ul class="mt-4 divide-y divide-slate-100">
+                    {profile.collaborations.map((row) => (
+                        <li class="py-3 text-sm">
+                            <p>
+                                {row.incoming
+                                    ? `${row.peerName} → ${profile.person.name}`
+                                    : `${profile.person.name} → ${row.peerName}`}{' '}
+                                ·{' '}
+                                {row.answer === 'worked'
+                                    ? 'Elkarrekin lan egin dute (adierazita)'
+                                    : 'Inoiz ez dute elkarrekin lan egin (adierazita)'}
+                            </p>
+                            <p class="mt-1 text-xs text-slate-500">
+                                {date(row.submittedAt)} · {row.surveyName} ·{' '}
+                                {row.questionnaireVersion}
+                                {' · '}
+                                {entryLabel(row.entryProvenance)}
+                            </p>
+                        </li>
+                    ))}
+                </ul>
+                {!profile.collaborations.length && (
+                    <p class="mt-3 text-sm text-slate-500">
+                        Ez dago elkarlan-adierazpenik hautatutako testuinguruan.
+                    </p>
+                )}
+            </section>
+        )}
         <section class="teacher-panel mt-5 p-5">
             <h2 class="text-base">Berretsitako esleipenak</h2>
             <p class="mt-1 text-xs text-slate-500">
@@ -495,7 +507,9 @@ const draft = (key: string, fallback: string) =>
         </section>
         <details class="teacher-panel mt-5">
             <summary class="cursor-pointer p-5 text-sm text-slate-600">
-                Aurreko autoebaluazioak, hobespenak eta matrikulak
+                {showStudentRelationships
+                    ? 'Aurreko autoebaluazioak, hobespenak eta matrikulak'
+                    : 'Aurreko autoebaluazioak eta matrikulak'}
             </summary>
             <div class="space-y-5 border-t border-slate-100 p-5">
                 <section>
@@ -534,37 +548,39 @@ const draft = (key: string, fallback: string) =>
                         </details>
                     ))}
                 </section>
-                <section>
-                    <h2 class="text-sm">Hobespen-bidalketak</h2>
-                    <ul class="mt-3 space-y-2">
-                        {profile.preferenceHistory.map((record) => (
-                            <li class="text-xs text-slate-500">
-                                {date(record.submittedAt)} ·{' '}
-                                {knowledgeSourceLabel(record)} ·{' '}
-                                {record.scope === 'project'
-                                    ? 'Proiektu jakina'
-                                    : 'Ikasturtekoa'}
-                                {record.withdrawnAt && ' · erretiratua'}
-                                {record.unresolvedTargets.length > 0 &&
-                                    ' · aurretiko lotura batzuk argitu gabe'}
-                                <ul class="mt-1 pl-3">
-                                    {record.choices.map((choice) => (
-                                        <li>
-                                            {choice.name} ·{' '}
-                                            {labels[choice.kind]}
-                                        </li>
-                                    ))}
-                                    {!record.choices.length && (
-                                        <li>
-                                            Aukera hutsak edo jatorrizko datu
-                                            argitu gabeak
-                                        </li>
-                                    )}
-                                </ul>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
+                {showStudentRelationships && (
+                    <section>
+                        <h2 class="text-sm">Hobespen-bidalketak</h2>
+                        <ul class="mt-3 space-y-2">
+                            {profile.preferenceHistory.map((record) => (
+                                <li class="text-xs text-slate-500">
+                                    {date(record.submittedAt)} ·{' '}
+                                    {knowledgeSourceLabel(record)} ·{' '}
+                                    {record.scope === 'project'
+                                        ? 'Proiektu jakina'
+                                        : 'Ikasturtekoa'}
+                                    {record.withdrawnAt && ' · erretiratua'}
+                                    {record.unresolvedTargets.length > 0 &&
+                                        ' · aurretiko lotura batzuk argitu gabe'}
+                                    <ul class="mt-1 pl-3">
+                                        {record.choices.map((choice) => (
+                                            <li>
+                                                {choice.name} ·{' '}
+                                                {labels[choice.kind]}
+                                            </li>
+                                        ))}
+                                        {!record.choices.length && (
+                                            <li>
+                                                Aukera hutsak edo jatorrizko
+                                                datu argitu gabeak
+                                            </li>
+                                        )}
+                                    </ul>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
                 <section>
                     <h2 class="text-sm">Matrikulak</h2>
                     <ul class="mt-3 space-y-2">

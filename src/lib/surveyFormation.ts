@@ -1,3 +1,4 @@
+import { showStudentRelationships } from './studentPrivacy';
 import type { teamDrafts } from '../../db/schema';
 import { indexPairHistory } from './pairHistory';
 import { scoredSkills } from './skills';
@@ -140,9 +141,12 @@ export function surveyAllocationSummary(
                         .filter((peer) => peer !== id && names.has(peer))
                         .map((peer) => names.get(peer))
                         .join(', ');
-                const anchors = teammateNames(input.preferences.comfort);
-                const preferred = teammateNames(input.preferences.preferWith);
-                const avoids = teammateNames(input.preferences.preferAvoid);
+                // Students' choices shape the teams but are not shown.
+                const chosen = (ids: Iterable<number>) =>
+                    showStudentRelationships ? teammateNames(ids) : '';
+                const anchors = chosen(input.preferences.comfort);
+                const preferred = chosen(input.preferences.preferWith);
+                const avoids = chosen(input.preferences.preferAvoid);
                 const familiar = [...(history.get(id) ?? [])]
                     .filter(([peer]) => peer !== id && names.has(peer))
                     .map(
@@ -174,7 +178,7 @@ export function surveyAllocationSummary(
             ]
                 .filter(Boolean)
                 .join('\n') ||
-                'Ez dago nabarmentzeko gaitasun edo kide-hobespenik gordetako datuetan.',
+                'Ez dago nabarmentzeko gaitasunik gordetako datuetan.',
         );
     }
     return {

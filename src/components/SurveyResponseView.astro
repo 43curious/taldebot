@@ -1,11 +1,13 @@
 ---
 import type { Question, QuestionAnswers } from '../lib/questionnaires';
+import { teacherVisibleQuestions } from '../lib/studentPrivacy';
 interface Props {
     questions: Question[];
     answers: QuestionAnswers;
     peers: { studentId: number; studentName: string }[];
 }
-const { questions, answers, peers } = Astro.props;
+const { answers, peers } = Astro.props;
+const questions = teacherVisibleQuestions(Astro.props.questions);
 const name = (id: number) =>
     peers.find((p) => p.studentId === id)?.studentName ?? 'Ikasle historikoa';
 ---
@@ -77,51 +79,52 @@ const name = (id: number) =>
                                             {answer[String(peer.studentId)] ||
                                                 'Erantzunik gabe'}
                                         </span>
-                                    ) : question.type === 'peer-score'
-                                        ? typeof answer[
-                                              String(peer.studentId)
-                                          ] === 'number'
-                                            ? `${answer[String(peer.studentId)]} / 10`
-                                            : 'Erantzunik gabe'
-                                        : question.type === 'peer-rating'
-                                          ? typeof answer[
-                                                String(peer.studentId)
-                                            ] === 'number'
-                                              ? `${answer[String(peer.studentId)]} / 5`
-                                              : answer[
-                                                      String(peer.studentId)
-                                                  ] === 'cannot_assess'
-                                                ? question.options.cannot_assess
-                                                      .eu
-                                                : answer[
-                                                        String(peer.studentId)
-                                                    ] === 'did_not_participate'
-                                                  ? question.options
-                                                        .did_not_participate.eu
-                                                  : question.options.unknown.eu
-                                          : question.type ===
-                                              'activity-collaboration'
-                                            ? answer[String(peer.studentId)] ===
-                                              'yes'
-                                                ? question.options.yes.eu
-                                                : answer[
-                                                        String(peer.studentId)
-                                                    ] === 'no'
-                                                  ? question.options.no.eu
-                                                  : answer[
-                                                          String(peer.studentId)
-                                                      ] === 'unsure'
-                                                    ? question.options.unsure.eu
-                                                    : question.options.unknown
-                                                          .eu
-                                            : answer[String(peer.studentId)] ===
-                                                'worked'
-                                              ? 'Elkarrekin lan egin dugu'
-                                              : answer[
-                                                      String(peer.studentId)
-                                                  ] === 'never'
-                                                ? 'Inoiz ez dugu elkarrekin lan egin'
-                                                : 'Erantzunik gabe'}
+                                    ) : question.type === 'peer-score' ? (
+                                        typeof answer[
+                                            String(peer.studentId)
+                                        ] === 'number' ? (
+                                            `${answer[String(peer.studentId)]} / 10`
+                                        ) : (
+                                            'Erantzunik gabe'
+                                        )
+                                    ) : question.type === 'peer-rating' ? (
+                                        typeof answer[
+                                            String(peer.studentId)
+                                        ] === 'number' ? (
+                                            `${answer[String(peer.studentId)]} / 5`
+                                        ) : answer[String(peer.studentId)] ===
+                                          'cannot_assess' ? (
+                                            question.options.cannot_assess.eu
+                                        ) : answer[String(peer.studentId)] ===
+                                          'did_not_participate' ? (
+                                            question.options.did_not_participate
+                                                .eu
+                                        ) : (
+                                            question.options.unknown.eu
+                                        )
+                                    ) : question.type ===
+                                      'activity-collaboration' ? (
+                                        answer[String(peer.studentId)] ===
+                                        'yes' ? (
+                                            question.options.yes.eu
+                                        ) : answer[String(peer.studentId)] ===
+                                          'no' ? (
+                                            question.options.no.eu
+                                        ) : answer[String(peer.studentId)] ===
+                                          'unsure' ? (
+                                            question.options.unsure.eu
+                                        ) : (
+                                            question.options.unknown.eu
+                                        )
+                                    ) : answer[String(peer.studentId)] ===
+                                      'worked' ? (
+                                        'Elkarrekin lan egin dugu'
+                                    ) : answer[String(peer.studentId)] ===
+                                      'never' ? (
+                                        'Inoiz ez dugu elkarrekin lan egin'
+                                    ) : (
+                                        'Erantzunik gabe'
+                                    )}
                                 </li>
                             ))}
                         </ul>

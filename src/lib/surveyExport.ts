@@ -3,6 +3,7 @@ import type { surveyResponses, questionnaireVersions } from '../../db/schema';
 import { entryLabel } from './entryProvenance';
 import { reflectionTeam } from './reflectionQuestionnaire';
 import { InputError } from './input';
+import { teacherVisibleQuestions } from './studentPrivacy';
 
 export function surveyExportRows(
     context: Awaited<ReturnType<typeof requireSurvey>>,
@@ -24,7 +25,7 @@ export function surveyExportRows(
             survey.assignmentSnapshot,
             person.studentId,
         );
-        return version.questions.map((question) => {
+        return teacherVisibleQuestions(version.questions).map((question) => {
             const answer = response.answers[question.key];
             const peers =
                 question.type === 'activity-collaboration' ||

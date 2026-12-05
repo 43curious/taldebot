@@ -7,6 +7,7 @@ import { db } from '../../../lib/db';
 import { surveyResponses, questionnaireVersions } from '../../../../db/schema';
 import { requireSurvey } from '../../../lib/surveyCollections';
 import { positiveId, routeError, InputError } from '../../../lib/input';
+import { answersReviewable } from '../../../lib/studentPrivacy';
 export const GET: APIRoute = async ({ url, locals }) => {
     try {
         const context = await requireSurvey(
@@ -15,6 +16,11 @@ export const GET: APIRoute = async ({ url, locals }) => {
             positiveId.parse(url.searchParams.get('surveyId')),
         );
         const { survey } = context;
+        if (!answersReviewable(survey))
+            throw new InputError(
+                'Taldeak osatzeko inkestaren erantzunak ez dira esportatzen.',
+                403,
+            );
         const responses = await db.query.surveyResponses.findMany({
             where: eq(surveyResponses.surveyId, survey.id),
         });

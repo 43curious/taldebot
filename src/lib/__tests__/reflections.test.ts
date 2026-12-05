@@ -305,9 +305,9 @@ it('opens an evaluation directly for the teacher’s exact teams and restricts p
         { id, revision: 1, total: members.length, completed: 1 },
     ]);
     await closeSurvey(s.db, current, id);
-    expect((await loadReflectionIndex(s.db, current, s.group.id)).ready).toMatchObject([
-        { id: project!.id, assignmentId: assignment!.id },
-    ]);
+    expect(
+        (await loadReflectionIndex(s.db, current, s.group.id)).ready,
+    ).toMatchObject([{ id: project!.id, assignmentId: assignment!.id }]);
 });
 
 it('rejects duplicate or out-of-class assignments and refreshes the teacher’s class grants before launch', async () => {
@@ -388,9 +388,9 @@ async function legacyDraft(
 it('uses saved legacy teams for evaluation without regeneration, changing membership or inventing formation inputs', async () => {
     const s = await setup();
     const draft = (await legacyDraft(s))!;
-    expect((await loadReflectionIndex(s.db, s.access, s.group.id)).ready).toMatchObject([
-        { id: s.project.id, assignmentId: null },
-    ]);
+    expect(
+        (await loadReflectionIndex(s.db, s.access, s.group.id)).ready,
+    ).toMatchObject([{ id: s.project.id, assignmentId: null }]);
     const before = await s.db.query.teams.findMany();
     const participants = await s.db.query.students.findMany();
     await s.db
@@ -688,9 +688,9 @@ it('uses the same project code for configurable preparation and confirmed-team e
     });
     const before = await codeSurveyAudience(s.db, s.project.accessCode!);
     // The landing page boards preparation codes and departs evaluation codes.
-    expect(
-        await projectCodePreview(s.db, s.project.accessCode!),
-    ).toMatchObject({ evaluation: false });
+    expect(await projectCodePreview(s.db, s.project.accessCode!)).toMatchObject(
+        { evaluation: false },
+    );
     const prepTarget = {
         accessCode: s.project.accessCode!,
         surveyId: before.survey.id,
@@ -1433,15 +1433,18 @@ it('preserves mixed distributions and exports original wording, unknowns, proven
         Taldea: 1,
         'Sartu duen irakaslea': 'Irakaslea',
     });
-    const peerAnswer = rows.find(
-        (r) => r['Galdera gakoa'] === 'activity_collaboration',
+    // Whom students say they worked with stays private.
+    expect(
+        rows.some((r) => r['Galdera gakoa'] === 'activity_collaboration'),
+    ).toBe(false);
+    // Per-teammate answers list every captured teammate.
+    const peerAnswer = rows.find((r) =>
+        String(r['Galdera gakoa']).startsWith('peer_'),
     )!;
-    expect(JSON.parse(peerAnswer['Erantzuna JSON'])).toEqual(
-        Object.fromEntries(
-            reflectionTeam(context.survey.assignmentSnapshot, s.people[0].id)!
-                .members.filter((m) => m.studentId !== s.people[0].id)
-                .map((m) => [m.studentId, null]),
-        ),
+    expect(Object.keys(JSON.parse(peerAnswer['Erantzuna JSON']))).toEqual(
+        reflectionTeam(context.survey.assignmentSnapshot, s.people[0].id)!
+            .members.filter((m) => m.studentId !== s.people[0].id)
+            .map((m) => String(m.studentId)),
     );
     const csv = Papa.unparse(rows, { escapeFormulae: true });
     expect(csv).toContain("'=FORMULA()");
