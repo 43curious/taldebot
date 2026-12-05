@@ -24,7 +24,7 @@ if (Astro.request.method === 'POST') {
         phaseError =
             error instanceof Error
                 ? error.message
-                : 'Ezin izan da ebaluazioa aktibatu.';
+                : 'Ezin izan da balorazioa hasi.';
     }
 }
 
@@ -48,8 +48,15 @@ const projectStats = allStats
         const { active } = project;
         const evaluation =
             evaluationOnly || active?.survey.kind === 'reflection';
+        const phase: ProjectPhase = isArchivedProject(project)
+            ? 'archived'
+            : evaluation
+              ? 'evaluation'
+              : 'grouping';
         return {
             ...project,
+            phase,
+            evaluationClosed: Boolean(active?.survey.closedAt),
             evaluation,
             evaluationOnly,
             totalStudents: active?.total ?? project.totalStudents,
@@ -61,10 +68,22 @@ const projectStats = allStats
                 : project.percentage,
         };
     });
+// Two working phases: forming teams, then evaluating them.
+type ProjectPhase = 'grouping' | 'evaluation' | 'archived';
+const phaseLabel: Record<ProjectPhase, string> = {
+    grouping: 'Taldeak osatzen',
+    evaluation: 'Balorazioa',
+    archived: 'Artxibatuta',
+};
+const phaseTone: Record<ProjectPhase, string> = {
+    grouping: 'border-sky-200 bg-sky-50 text-sky-700',
+    evaluation: 'border-teal-200 bg-teal-50 text-teal-700',
+    archived: 'border-slate-200 bg-slate-50 text-slate-600',
+};
 const feedback = new Map([
     [
         'evaluation',
-        'Ebaluazioa aktibatu da. Ikasleek kode bera erabiliko dute, beren izena aukeratuta.',
+        'Balorazioa hasi da. Ikasleek kode bera erabiliko dute, beren izena aukeratuta.',
     ],
     ['archive', 'Proiektua artxibatu da. Historia mantendu da.'],
     [
@@ -117,7 +136,9 @@ const feedback = new Map([
             }
             class="mb-4 inline-flex min-h-11 items-center text-xs text-slate-500"
         >
-            {showArchived ? 'Aktiboak ikusi' : 'Artxibatutako proiektuak'}
+            {showArchived
+                ? 'Proiektu irekiak ikusi'
+                : 'Artxibatutako proiektuak'}
         </a>
         <h2 class="mb-4 flex items-center gap-2 text-lg font-bold text-slate-900">
             Proiektuak{' '}
@@ -134,206 +155,29 @@ const feedback = new Map([
                 {feedback}
             </p>
             {projectStats.map((project) => (
-                <article class="teacher-panel grid min-w-0 lg:grid-cols-[minmax(0,1fr)_14rem]">
-                    <div class="project-card-main grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-4 p-4 sm:gap-5 sm:p-5">
-                        <div class="project-info min-w-0">
-                            <h3 class="text-2xl font-semibold leading-snug text-slate-900">
-                                <a
-                                    href={`/admin/monitor/${project.id}`}
-                                    class="break-words hover:text-teal-700"
-                                >
-                                    {project.name}
-                                </a>
-                            </h3>
-                            {project.description && (
-                                <p class="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600">
-                                    {project.description}
-                                </p>
-                            )}
-                            <div class="mt-3">
-                                <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                                    <span
-                                        class:list={[
-                                            'rounded-full border px-2.5 py-1 font-semibold',
-                                            project.status === 'active'
-                                                ? 'border-teal-200 bg-teal-50 text-teal-700'
-                                                : project.status === 'completed'
-                                                  ? 'border-slate-200 bg-slate-50 text-slate-600'
-                                                  : 'border-amber-200 bg-amber-50 text-amber-700',
-                                        ]}
-                                    >
-                                        {project.status === 'active'
-                                            ? 'Aktibo'
-                                            : project.status === 'completed'
-                                              ? 'Amaituta'
-                                              : isArchivedProject(project)
-                                                ? 'Artxibatuta'
-                                                : 'Prestaketa'}
-                                    </span>
-                                    <span>
-                                        Sortua:{' '}
-                                        {project.createdAt
-                                            ? new Date(
-                                                  project.createdAt,
-                                              ).toLocaleDateString('eu-ES')
-                                            : 'Data ezezaguna'}
-                                    </span>
-                                </div>
-                            </div>
-                            {project.accessCode && (
-                                <div class="mt-4 inline-flex max-w-full flex-wrap items-center gap-2 rounded-lg bg-teal-50 pl-3 pr-1 text-sm text-teal-700">
-                                    <span class="text-xs">Kodea:</span>
-                                    <span class="break-all font-mono font-semibold tracking-wider">
-                                        {project.accessCode}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        class="copy-code-btn inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-teal-700 hover:bg-teal-50"
-                                        data-access-code={project.accessCode}
-                                        aria-label={`Kopiatu ${project.name} proiektuaren kodea: ${project.accessCode}`}
-                                        title="Kopiatu kodea"
-                                    >
-                                        <span data-copy-icon aria-hidden="true">
-                                            <svg
-                                                aria-hidden="true"
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                class="h-4 w-4"
-                                                fill="none"
-                                                viewBox="0 0 24 24"
-                                                stroke="currentColor"
-                                                stroke-width="1.5"
-                                            >
-                                                <rect
-                                                    x="9"
-                                                    y="9"
-                                                    width="11"
-                                                    height="11"
-                                                    rx="2"
-                                                />
-                                                <path
-                                                    stroke-linecap="round"
-                                                    stroke-linejoin="round"
-                                                    d="M15 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4"
-                                                />
-                                            </svg>
-                                        </span>
-                                        <span
-                                            data-copy-check
-                                            hidden
-                                            aria-hidden="true"
-                                        >
-                                            <svg
-                                                aria-hidden="true"
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                class="h-4 w-4 text-teal-700"
-                                                fill="none"
-                                                viewBox="0 0 24 24"
-                                                stroke="currentColor"
-                                                stroke-width="2"
-                                            >
-                                                <path
-                                                    stroke-linecap="round"
-                                                    stroke-linejoin="round"
-                                                    d="m5 12 4 4L19 6"
-                                                />
-                                            </svg>
-                                        </span>
-                                        <span
-                                            class="copy-feedback sr-only"
-                                            role="status"
-                                            aria-live="polite"
-                                            aria-atomic="true"
-                                        ></span>
-                                    </button>
-                                </div>
-                            )}
-                            {!showArchived && (
-                                <div class="mt-4 border-t border-slate-100 pt-3">
-                                    <p class="text-xs font-medium text-slate-600">
-                                        {project.evaluation
-                                            ? project.active?.survey.closedAt
-                                                ? 'Ebaluazioa itxita'
-                                                : 'Ebaluazio-fasea irekita'
-                                            : 'Taldeak osatu aurreko fasea'}
-                                    </p>
-                                    <div class="mt-2 flex flex-wrap items-center gap-2">
-                                        {project.active?.survey.kind ===
-                                            'reflection' &&
-                                        !project.active.survey.closedAt ? (
-                                            <a
-                                                href={`/admin/surveys/${project.active.survey.id}`}
-                                                class="teacher-button"
-                                            >
-                                                Ebaluazioaren emaitzak
-                                            </a>
-                                        ) : !project.hasAssignment &&
-                                          project.hasSavedTeams ? (
-                                            <a
-                                                class="teacher-button"
-                                                href={`/admin/teams/${project.id}`}
-                                            >
-                                                Ebaluazioa prestatu
-                                            </a>
-                                        ) : (
-                                            <form method="POST">
-                                                <input
-                                                    type="hidden"
-                                                    name="action"
-                                                    value="evaluation"
-                                                />
-                                                <input
-                                                    type="hidden"
-                                                    name="projectId"
-                                                    value={project.id}
-                                                />
-                                                <button
-                                                    type="submit"
-                                                    class="teacher-button"
-                                                    disabled={
-                                                        !project.hasAssignment
-                                                    }
-                                                >
-                                                    {project.evaluation
-                                                        ? 'Beste ebaluazio bat ireki'
-                                                        : 'Ebaluazioa aktibatu'}
-                                                </button>
-                                            </form>
-                                        )}
-                                        {project.active?.survey.kind ===
-                                            'preparation' && (
-                                            <a
-                                                class="teacher-button"
-                                                href={`/admin/surveys/${project.active.survey.id}`}
-                                            >
-                                                Inkestaren erantzunak
-                                            </a>
-                                        )}
-                                        <a
-                                            class="inline-flex min-h-11 items-center px-2 text-sm text-teal-700"
-                                            href={`/admin/monitor/${project.id}/questions?phase=${project.evaluation ? 'reflection' : 'preparation'}`}
-                                        >
-                                            Galderak editatu →
-                                        </a>
-                                    </div>
-                                    {!project.hasAssignment &&
-                                        !project.hasSavedTeams && (
-                                            <p class="mt-1 text-xs text-slate-500">
-                                                Berretsi taldeak ebaluazioa
-                                                aktibatu aurretik.
-                                            </p>
-                                        )}
-                                    {project.evaluation &&
-                                        !project.evaluationOnly && (
-                                            <p class="mt-1 text-xs text-slate-500">
-                                                Kode bera · izen bera ·
-                                                egokitutako taldearen galderak
-                                            </p>
-                                        )}
-                                </div>
-                            )}
-                        </div>
-                        <div class="project-controls contents min-w-0 flex-col items-end justify-between gap-4 sm:flex">
-                            <details class="project-menu teacher-menu col-start-2 row-start-1 justify-self-end">
+                <article class="teacher-panel min-w-0 p-4 sm:p-5">
+                    <div class="flex min-w-0 items-start justify-between gap-3">
+                        <h3 class="min-w-0 text-xl font-semibold leading-snug text-slate-900">
+                            <a
+                                href={`/admin/monitor/${project.id}`}
+                                class="break-words hover:text-teal-700"
+                            >
+                                {project.name}
+                            </a>
+                        </h3>
+                        <div class="flex shrink-0 items-center gap-1">
+                            <span
+                                class:list={[
+                                    'rounded-full border px-2.5 py-1 text-xs font-semibold',
+                                    phaseTone[project.phase],
+                                ]}
+                            >
+                                {phaseLabel[project.phase]}
+                                {project.phase === 'evaluation' &&
+                                    project.evaluationClosed &&
+                                    ' · itxita'}
+                            </span>
+                            <details class="project-menu teacher-menu">
                                 <summary
                                     aria-label={`${project.name}: proiektuaren aukerak`}
                                     title="Proiektuaren aukerak"
@@ -351,6 +195,52 @@ const feedback = new Map([
                                     </svg>
                                 </summary>
                                 <div class="teacher-menu-content">
+                                    {!project.evaluationOnly && (
+                                        <a
+                                            href={`/admin/monitor/${project.id}`}
+                                        >
+                                            Kudeatu
+                                        </a>
+                                    )}
+                                    <a href={`/admin/teams/${project.id}`}>
+                                        Ikusi taldeak
+                                    </a>
+                                    {project.active?.survey.kind ===
+                                        'preparation' && (
+                                        <a
+                                            href={`/admin/surveys/${project.active.survey.id}`}
+                                        >
+                                            Inkestaren erantzunak
+                                        </a>
+                                    )}
+                                    {project.phase !== 'archived' && (
+                                        <a
+                                            href={`/admin/monitor/${project.id}/questions?phase=${project.phase === 'evaluation' ? 'reflection' : 'preparation'}`}
+                                        >
+                                            Galderak editatu
+                                        </a>
+                                    )}
+                                    {project.phase === 'evaluation' &&
+                                        project.hasAssignment && (
+                                            <form method="POST">
+                                                <input
+                                                    type="hidden"
+                                                    name="action"
+                                                    value="evaluation"
+                                                />
+                                                <input
+                                                    type="hidden"
+                                                    name="projectId"
+                                                    value={project.id}
+                                                />
+                                                <button
+                                                    type="submit"
+                                                    class="text-slate-700"
+                                                >
+                                                    Beste balorazio bat ireki
+                                                </button>
+                                            </form>
+                                        )}
                                     <button
                                         type="button"
                                         class="project-action-btn text-slate-700"
@@ -379,34 +269,83 @@ const feedback = new Map([
                                     )}
                                 </div>
                             </details>
-                            <div class="col-span-2 flex justify-end gap-2">
-                                {!project.evaluationOnly && (
-                                    <a
-                                        href={`/admin/monitor/${project.id}`}
-                                        class="teacher-button teacher-button-primary whitespace-nowrap text-center"
-                                    >
-                                        Kudeatu
-                                    </a>
-                                )}
-                                <a
-                                    href={`/admin/teams/${project.id}`}
-                                    class="teacher-button whitespace-nowrap text-center"
-                                >
-                                    Ikusi taldeak
-                                </a>
-                            </div>
                         </div>
                     </div>
-                    <div class="flex flex-col justify-center project-progress rounded-b-xl border-t border-slate-100 bg-slate-50/60 p-5 lg:rounded-b-none lg:rounded-r-xl lg:border-l lg:border-t-0">
-                        <div class="mb-3 flex items-end justify-between gap-2">
-                            <span class="text-xs text-slate-500">
-                                {project.evaluation
-                                    ? 'Ebaluazioaren egoera'
-                                    : 'Aurreko inkestaren egoera'}
+                    {project.accessCode && (
+                        <div class="mt-3 inline-flex max-w-full flex-wrap items-center gap-2 rounded-lg bg-teal-50 pl-3 pr-1 text-sm text-teal-700">
+                            <span class="text-xs">Kodea:</span>
+                            <span class="break-all font-mono font-semibold tracking-wider">
+                                {project.accessCode}
                             </span>
-                            <strong class="text-lg font-medium text-teal-700">
-                                {project.percentage}%
-                            </strong>
+                            <button
+                                type="button"
+                                class="copy-code-btn inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-teal-700 hover:bg-teal-50"
+                                data-access-code={project.accessCode}
+                                aria-label={`Kopiatu ${project.name} proiektuaren kodea: ${project.accessCode}`}
+                                title="Kopiatu kodea"
+                            >
+                                <span data-copy-icon aria-hidden="true">
+                                    <svg
+                                        aria-hidden="true"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        class="h-4 w-4"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        stroke-width="1.5"
+                                    >
+                                        <rect
+                                            x="9"
+                                            y="9"
+                                            width="11"
+                                            height="11"
+                                            rx="2"
+                                        />
+                                        <path
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            d="M15 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4"
+                                        />
+                                    </svg>
+                                </span>
+                                <span data-copy-check hidden aria-hidden="true">
+                                    <svg
+                                        aria-hidden="true"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        class="h-4 w-4 text-teal-700"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                    >
+                                        <path
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            d="m5 12 4 4L19 6"
+                                        />
+                                    </svg>
+                                </span>
+                                <span
+                                    class="copy-feedback sr-only"
+                                    role="status"
+                                    aria-live="polite"
+                                    aria-atomic="true"
+                                ></span>
+                            </button>
+                        </div>
+                    )}
+                    <div class="mt-4">
+                        <div class="mb-1.5 flex items-baseline justify-between gap-2 text-xs text-slate-500">
+                            <span>
+                                {project.totalStudents === 0
+                                    ? 'Ez dago ikaslerik oraindik'
+                                    : `${project.completedStudents} / ${project.totalStudents} ikaslek erantzun dute`}
+                            </span>
+                            <span>
+                                {project.phase === 'evaluation'
+                                    ? 'Balorazioa'
+                                    : 'Inkesta'}
+                            </span>
                         </div>
                         <div
                             role="progressbar"
@@ -421,11 +360,59 @@ const feedback = new Map([
                                 style={`width: ${project.percentage}%`}
                             ></div>
                         </div>
-                        <p class="mt-2 text-xs text-slate-600">
-                            {project.totalStudents === 0
-                                ? 'Ez dago ikaslerik oraindik'
-                                : `${project.completedStudents} / ${project.totalStudents} ikaslek erantzun dute`}
-                        </p>
+                    </div>
+                    <div class="mt-4 flex flex-wrap items-center justify-end gap-3">
+                        {project.phase === 'grouping' &&
+                            !project.hasAssignment && (
+                                <p class="mr-auto text-xs text-slate-500">
+                                    Berretsi taldeak balorazioa hasi aurretik.
+                                </p>
+                            )}
+                        {project.phase === 'grouping' &&
+                        project.hasAssignment ? (
+                            <form method="POST">
+                                <input
+                                    type="hidden"
+                                    name="action"
+                                    value="evaluation"
+                                />
+                                <input
+                                    type="hidden"
+                                    name="projectId"
+                                    value={project.id}
+                                />
+                                <button
+                                    type="submit"
+                                    class="teacher-button teacher-button-primary"
+                                    onclick="return confirm('Balorazioa hasi? Ikasleek kode bera erabiliko dute beren taldea baloratzeko, eta taldeak osatzeko inkesta itxiko da.')"
+                                >
+                                    Balorazioa hasi
+                                </button>
+                            </form>
+                        ) : project.phase === 'evaluation' &&
+                          project.active?.survey.kind === 'reflection' ? (
+                            <a
+                                href={`/admin/surveys/${project.active.survey.id}`}
+                                class="teacher-button teacher-button-primary"
+                            >
+                                Emaitzak
+                            </a>
+                        ) : (
+                            <a
+                                href={`/admin/teams/${project.id}`}
+                                class:list={[
+                                    'teacher-button',
+                                    {
+                                        'teacher-button-primary':
+                                            project.phase === 'grouping',
+                                    },
+                                ]}
+                            >
+                                {project.phase === 'grouping'
+                                    ? 'Taldeak osatu'
+                                    : 'Ikusi taldeak'}
+                            </a>
+                        )}
                     </div>
                 </article>
             ))}
