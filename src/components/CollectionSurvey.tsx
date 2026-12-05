@@ -8,7 +8,11 @@ import type { Language } from '../lib/i18n';
 import type { PreferenceKind } from '../lib/trackingTypes';
 import type { TeacherSurveyTarget } from '../lib/teacherSurveyTarget';
 import type { CodeSurveyTarget } from '../lib/surveyCollections';
-import { evaluationScore, isModuleEvaluation } from '../lib/moduleEvaluation';
+import {
+    commentLength,
+    evaluationScore,
+    isModuleEvaluation,
+} from '../lib/moduleEvaluation';
 function formRating(value: FormDataEntryValue | null): AgreementAnswer {
     if (value === 'cannot_assess' || value === 'did_not_participate')
         return value;
@@ -151,9 +155,21 @@ export default function CollectionSurvey({
                             return [String(peer.id), formRating(value)];
                         }),
                 );
+            } else if (question.type === 'peer-comment') {
+                answers[question.key] = Object.fromEntries(
+                    peers
+                        .filter((p) => p.id !== studentId)
+                        .map((peer) => [
+                            String(peer.id),
+                            String(
+                                form.get(`${question.key}-${peer.id}`) ?? '',
+                            ),
+                        ]),
+                );
             } else if (
                 question.type === 'reflection-text' ||
-                question.type === 'text'
+                question.type === 'text' ||
+                question.type === 'self-comment'
             )
                 answers[question.key] = String(form.get(question.key) ?? '');
             else if (question.type === 'reflection-choice') {
@@ -656,6 +672,55 @@ export default function CollectionSurvey({
                                 )}
                             </div>
                         </fieldset>
+                    ) : question.type === 'peer-comment' ? (
+                        <fieldset className="rounded-xl border border-slate-200 p-4">
+                            <legend className="px-1 text-sm font-semibold text-slate-900">
+                                {question.label[lang]}
+                            </legend>
+                            <p className="mb-3 text-sm leading-relaxed text-slate-500">
+                                {question.explanation[lang]}
+                            </p>
+                            <div className="space-y-4">
+                                {peers
+                                    .filter((p) => p.id !== studentId)
+                                    .map((peer) => (
+                                        <label
+                                            key={peer.id}
+                                            className="teacher-label"
+                                        >
+                                            {peer.name}
+                                            <textarea
+                                                name={`${question.key}-${peer.id}`}
+                                                maxLength={commentLength}
+                                                rows={3}
+                                            />
+                                        </label>
+                                    ))}
+                                {!peers.some((p) => p.id !== studentId) && (
+                                    <p className="text-sm text-slate-500">
+                                        {lang === 'en'
+                                            ? 'There are no other members in your recorded team.'
+                                            : 'Gordetako taldean ez dago beste kiderik.'}
+                                    </p>
+                                )}
+                            </div>
+                        </fieldset>
+                    ) : question.type === 'self-comment' ? (
+                        <label className="teacher-label">
+                            {question.label[lang]}
+                            <textarea
+                                name={question.key}
+                                maxLength={commentLength}
+                                rows={3}
+                                aria-describedby={`${question.key}-help`}
+                            />
+                            <span
+                                id={`${question.key}-help`}
+                                className="text-xs font-normal text-slate-500"
+                            >
+                                {question.explanation[lang]}
+                            </span>
+                        </label>
                     ) : question.type === 'reflection-text' ||
                       question.type === 'text' ? (
                         <label className="teacher-label">

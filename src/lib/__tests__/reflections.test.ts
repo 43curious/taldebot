@@ -223,6 +223,8 @@ it('opens an evaluation directly for the teacher’s exact teams and restricts p
     expect(version.questions.map((question) => question.type)).toEqual([
         'self-score',
         'peer-score',
+        'self-comment',
+        'peer-comment',
     ]);
     expect(
         audience.map((person) => person.studentId).sort((a, b) => a - b),
@@ -268,9 +270,12 @@ it('opens an evaluation directly for the teacher’s exact teams and restricts p
         { overall_self: 8, overall_peers: { [iker.id]: 7 } },
         true,
     );
+    // Unanswered comments are stored empty, like other optional text.
     expect((await s.db.query.surveyResponses.findFirst())?.answers).toEqual({
         overall_self: 8,
         overall_peers: { [iker.id]: 7 },
+        overall_self_note: '',
+        overall_peers_note: {},
     });
     const current = await teachingAccess(s.db, s.teacher);
     expect(await loadProjectMonitor(s.db, current, project!.id)).toMatchObject({

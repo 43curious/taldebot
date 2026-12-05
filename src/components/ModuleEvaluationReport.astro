@@ -25,6 +25,10 @@ const teams = survey.assignmentSnapshot
 const hasSkills = version.questions.some(
     (question) => question.type === 'skill',
 );
+const hasComments = version.questions.some(
+    (question) =>
+        question.type === 'self-comment' || question.type === 'peer-comment',
+);
 const score = (value: number | null) =>
     value === null
         ? '—'
@@ -44,7 +48,7 @@ const signed = (value: number | null) =>
     <div class="teacher-panel p-4 sm:p-5">
         <h2 class="text-base">Auto- eta koebaluazioa · 1–10</h2>
         <p class="mt-2 text-sm leading-relaxed text-slate-500">
-            Ikasle bakoitzaren batezbestekoa taldearenarekin alderatzen da.
+            Ikasle bakoitzaren koefizientea taldearenarekin alderatzen da.
             Doikuntza orientagarria da, gehienez −2 edo +2 puntu; tutoreak
             erabakitzen du azken nota.
         </p>
@@ -60,7 +64,7 @@ const signed = (value: number | null) =>
                             {team.answered}/{team.members.length} erantzun
                         </span>
                         <span class="font-semibold text-teal-800">
-                            Batezbestekoa: {score(team.groupMean)} / 10
+                            Koefizientea: {score(team.groupMean)} / 10
                         </span>
                         <span>
                             {team.complete ? 'Osatuta' : 'Behin-behinekoa'}
@@ -77,18 +81,18 @@ const signed = (value: number | null) =>
                 <p>
                     Zutabe bakoitza ikasle bat da; errenkada bakoitza balorazioa
                     egin duen pertsona. Diagonaleko gelaxkak autoebaluazioak
-                    dira. Ikaslearen batezbestekoak jasotako nota guztiak
-                    hartzen ditu, autoebaluazioa barne.
+                    dira. Ikaslearen koefizientea jasotako nota guztien
+                    batezbestekoa da, autoebaluazioa barne.
                 </p>
                 <p>
-                    Taldearen batezbestekoa ikasleen batezbestekoen
-                    batezbestekoa da: ikasle bakoitzak pisu bera du. Aldea =
-                    ikaslearen batezbestekoa − taldearen batezbestekoa.
+                    Taldearen koefizientea ikasleen koefizienteen
+                    batezbestekoa da: ikasle bakoitzak pisu bera du. Delta =
+                    ikaslearen koefizientea − taldearen koefizientea.
                     Doikuntza = aldea, −2 eta +2 arteko mugarekin. Kalkuluak
                     biribildu aurretik egiten dira.
                 </p>
                 <p>
-                    Adibidea: taldearen batezbestekoa 8,0 eta ikaslearena 7,3
+                    Adibidea: taldearen koefizientea 8,0 eta ikaslearena 7,3
                     badira, doikuntza −0,7 da. Ez da nota akademikoa
                     automatikoki aldatzen. Erantzun ezezagunak ez dira zeroak;
                     balorazioren bat falta bada, emaitza behin-behinekoa da.
@@ -112,7 +116,7 @@ const signed = (value: number | null) =>
                     </p>
                 </div>
                 <p class="text-sm text-slate-500">
-                    Taldearen batezbestekoa{' '}
+                    Taldearen koefizientea{' '}
                     <strong class="ml-2 text-lg text-teal-800">
                         {score(team.groupMean)} / 10
                     </strong>
@@ -194,7 +198,7 @@ const signed = (value: number | null) =>
                         </tr>
                         <tr>
                             <th scope="row" class="p-3 font-medium">
-                                Ikaslearen batezbestekoa
+                                Ikaslearen koefizientea
                             </th>
                             {team.members.map((member) => (
                                 <td class="p-3 font-semibold">
@@ -204,7 +208,7 @@ const signed = (value: number | null) =>
                         </tr>
                         <tr>
                             <th scope="row" class="p-3 font-medium">
-                                Aldea taldearekiko
+                                Delta taldearekiko
                             </th>
                             {team.members.map((member) => (
                                 <td class="p-3 text-slate-500">
@@ -225,6 +229,42 @@ const signed = (value: number | null) =>
                     </tfoot>
                 </table>
             </div>
+            {hasComments && (
+                <details class="mt-5">
+                    <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-700">
+                        Iruzkinak · norberarena eta kideena
+                    </summary>
+                    <div class="mt-2 divide-y divide-slate-100">
+                        {team.members.map((member) => (
+                            <section class="py-3">
+                                <h3 class="text-sm font-semibold text-slate-900">
+                                    {member.studentName}
+                                </h3>
+                                {member.comments.length ? (
+                                    <ul class="mt-2 space-y-2">
+                                        {member.comments.map((note) => (
+                                            <li class="text-sm leading-relaxed text-slate-600">
+                                                <span class="block text-xs font-medium text-slate-500">
+                                                    {note.own
+                                                        ? 'Autoebaluazioa'
+                                                        : note.authorName}
+                                                </span>
+                                                <span class="whitespace-pre-wrap break-words">
+                                                    {note.text}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ) : (
+                                    <p class="mt-1 text-sm text-slate-400">
+                                        Iruzkinik ez oraindik.
+                                    </p>
+                                )}
+                            </section>
+                        ))}
+                    </div>
+                </details>
+            )}
             {hasSkills && (
                 <details class="mt-5">
                     <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-700">

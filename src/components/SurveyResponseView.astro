@@ -44,7 +44,8 @@ const name = (id: number) =>
                             question.options.unknown.eu
                         )
                     ) : question.type === 'reflection-text' ||
-                      question.type === 'text' ? (
+                      question.type === 'text' ||
+                      question.type === 'self-comment' ? (
                         <span class="whitespace-pre-wrap break-words">
                             {typeof answer === 'string' && answer
                                 ? answer
@@ -71,7 +72,12 @@ const name = (id: number) =>
                             {peers.map((peer) => (
                                 <li>
                                     {peer.studentName} ·{' '}
-                                    {question.type === 'peer-score'
+                                    {question.type === 'peer-comment' ? (
+                                        <span class="whitespace-pre-wrap break-words">
+                                            {answer[String(peer.studentId)] ||
+                                                'Erantzunik gabe'}
+                                        </span>
+                                    ) : question.type === 'peer-score'
                                         ? typeof answer[
                                               String(peer.studentId)
                                           ] === 'number'

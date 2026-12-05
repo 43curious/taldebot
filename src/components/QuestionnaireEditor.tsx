@@ -21,21 +21,28 @@ const description = (q: Question) =>
           ? 'Auto- eta koebaluazioa · 1–10'
           : q.type === 'peer-score'
             ? 'Kide bakoitzaren ekarpena · 1–10'
-            : q.type === 'self-rating'
-              ? 'Auto- eta koebaluazioa · 1–5'
-              : q.type === 'agreement'
-                ? 'Taldearen balorazioa · 1–5'
-                : q.type === 'preference'
-                  ? 'Taldekideak aukeratu'
-                  : q.type === 'text' || q.type === 'reflection-text'
-                    ? 'Erantzun irekia · aukerakoa'
-                    : q.type === 'reflection-choice'
-                      ? 'Bai / ez / erantzunik gabe'
-                      : 'Kide bakoitzari buruzko galdera';
+            : q.type === 'self-comment'
+              ? 'Norberaren eta kideen iruzkinak · aukerakoa'
+              : q.type === 'peer-comment'
+                ? 'Kide bakoitzari buruzko iruzkina · aukerakoa'
+                : q.type === 'self-rating'
+                  ? 'Auto- eta koebaluazioa · 1–5'
+                  : q.type === 'agreement'
+                    ? 'Taldearen balorazioa · 1–5'
+                    : q.type === 'preference'
+                      ? 'Taldekideak aukeratu'
+                      : q.type === 'text' || q.type === 'reflection-text'
+                        ? 'Erantzun irekia · aukerakoa'
+                        : q.type === 'reflection-choice'
+                          ? 'Bai / ez / erantzunik gabe'
+                          : 'Kide bakoitzari buruzko galdera';
 const isPeerQuestion = (q: Question) =>
-    q.type === 'peer-rating' || q.type === 'peer-score';
+    q.type === 'peer-rating' ||
+    q.type === 'peer-score' ||
+    q.type === 'peer-comment';
 const isPair = (self: Question, peer: Question) =>
     (self.type === 'self-score' && peer.type === 'peer-score') ||
+    (self.type === 'self-comment' && peer.type === 'peer-comment') ||
     (self.type === 'self-rating' &&
         peer.type === 'peer-rating' &&
         self.criterion === peer.criterion);
@@ -367,7 +374,8 @@ export default function QuestionnaireEditor({
                             {wording(
                                 current,
                                 current.type === 'self-rating' ||
-                                    current.type === 'self-score'
+                                    current.type === 'self-score' ||
+                                    current.type === 'self-comment'
                                     ? 'Norberari galdetuko zaiona'
                                     : 'Ikasleari galdetuko zaiona',
                                 'eu',
@@ -487,7 +495,8 @@ export default function QuestionnaireEditor({
                                 </p>
                                 <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-500">
                                     {current.type === 'text' ||
-                                    current.type === 'reflection-text'
+                                    current.type === 'reflection-text' ||
+                                    current.type === 'self-comment'
                                         ? 'Ikasleak hemen idatziko du erantzuna…'
                                         : description(current)}
                                     {current.type === 'self-rating' ||

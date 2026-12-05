@@ -60,6 +60,8 @@ it('repeats the initial skills and validates 1–10 scores only for oneself and 
         soft_listening: null,
         overall_self: 10,
         overall_peers: { 2: 1, 3: null },
+        overall_self_note: 'Edizioa egin dut.',
+        overall_peers_note: { 2: 'Gidoia idatzi du.' },
     };
     expect(validateSurveyAnswers(questions, answers, 1, [1, 2, 3])).toEqual(
         answers,
@@ -188,4 +190,75 @@ it('uses unrounded received means to produce the requested −0.7 adjustment', (
     expect(team.groupMean).toBe(8);
     expect(team.members[0].adjustment).toBeCloseTo(-2 / 3);
     expect(team.members[0].adjustment?.toFixed(1)).toBe('-0.7');
+});
+
+it('keeps written comments private to the team, stores only written ones and lists them per recipient', () => {
+    const answers = {
+        technical_camera: null,
+        soft_listening: null,
+        overall_self: 8,
+        overall_peers: { 2: 7 },
+        overall_self_note: '  Muntaketa egin dut.  ',
+        overall_peers_note: { 2: 'Soinua grabatu du.', 3: '   ' },
+    };
+    expect(
+        validateSurveyAnswers(questions, answers, 1, [1, 2, 3]),
+    ).toMatchObject({
+        overall_self_note: 'Muntaketa egin dut.',
+        overall_peers_note: { 2: 'Soinua grabatu du.' },
+    });
+    for (const notes of [
+        { 4: 'Ez da taldekoa' },
+        { 1: 'Neu' },
+        { 2: 'x'.repeat(1001) },
+    ])
+        expect(() =>
+            validateSurveyAnswers(
+                questions,
+                { ...answers, overall_peers_note: notes },
+                1,
+                [1, 2, 3],
+            ),
+        ).toThrow();
+    // Self and teammate comments are configured together.
+    expect(
+        projectQuestionsSchema.safeParse({
+            projectId: 1,
+            phase: 'reflection',
+            questions: questions.filter((q) => q.type !== 'peer-comment'),
+        }).success,
+    ).toBe(false);
+
+    const [team] = moduleEvaluationSummary(snapshot, questions, [
+        {
+            studentId: 1,
+            answers: validateSurveyAnswers(questions, answers, 1, [1, 2, 3]),
+        },
+        {
+            studentId: 2,
+            answers: {
+                overall_self_note: 'Soinua eta grabazioa.',
+                overall_peers_note: { 1: 'Muntaketa bikaina.' },
+            },
+        },
+    ]);
+    expect(team.members[1].comments).toEqual([
+        {
+            authorId: 2,
+            authorName: 'Ikaslea 2',
+            own: true,
+            text: 'Soinua eta grabazioa.',
+        },
+        {
+            authorId: 1,
+            authorName: 'Ikaslea 1',
+            own: false,
+            text: 'Soinua grabatu du.',
+        },
+    ]);
+    expect(team.members[2].comments).toEqual([]);
+    const [row] = moduleEvaluationRows(snapshot, questions, [
+        { studentId: 2, answers: { overall_peers_note: { 1: 'Ondo.' } } },
+    ]);
+    expect(row['Jasotako iruzkinak']).toBe('Ikaslea 2 (#2): Ondo.');
 });

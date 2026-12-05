@@ -53,6 +53,8 @@ export const projectQuestionsSchema = questionnaireSchema
                       'skill',
                       'self-score',
                       'peer-score',
+                      'self-comment',
+                      'peer-comment',
                       'activity-collaboration',
                       'reflection-choice',
                       'reflection-text',
@@ -80,6 +82,15 @@ export const projectQuestionsSchema = questionnaireSchema
                     code: 'custom',
                     message:
                         'Auto- eta koebaluazio orokorrak batera erabili behar dira, 1–10 eskalan.',
+                });
+            const comments = questions.filter(
+                (q) => q.type === 'self-comment' || q.type === 'peer-comment',
+            );
+            if (comments.length === 1 || (comments.length && !scores.length))
+                ctx.addIssue({
+                    code: 'custom',
+                    message:
+                        'Norberari eta kideei buruzko iruzkinak batera erabili behar dira, 1–10 balorazioekin.',
                 });
             const self = questions.filter((q) => q.type === 'self-rating');
             const peers = questions.filter((q) => q.type === 'peer-rating');

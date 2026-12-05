@@ -38,6 +38,20 @@ export const questionSchema = z.discriminatedUnion('type', [
         label: wording,
         explanation,
     }),
+    // Written comments beside the 1–10 scores: one about oneself and one per
+    // captured teammate. Named and teacher-private, like the scores.
+    z.object({
+        type: z.literal('self-comment'),
+        key: z.literal('overall_self_note'),
+        label: wording,
+        explanation,
+    }),
+    z.object({
+        type: z.literal('peer-comment'),
+        key: z.literal('overall_peers_note'),
+        label: wording,
+        explanation,
+    }),
     z.object({
         type: z.literal('text'),
         key: z.string().regex(/^custom_[a-zA-Z0-9_-]{1,60}$/),
@@ -165,6 +179,8 @@ export type QuestionAnswers = Record<
           | ActivityCollaborationAnswer
           | AgreementAnswer
           | number
+          // A teammate comment.
+          | string
       >
 >;
 export type SurveyAudienceSnapshot = {

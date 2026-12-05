@@ -2,6 +2,9 @@ import { standardQuestions } from './questionnaireDefaults';
 import type { Question, QuestionAnswers } from './questionnaires';
 import type { ReflectionAssignment } from './reflectionQuestionnaire';
 
+/** Longest self or teammate comment, in characters. */
+export const commentLength = 1000;
+
 export const isModuleEvaluation = (questions: Question[]) =>
     questions.some((q) => q.type === 'self-score' || q.type === 'peer-score');
 
@@ -46,6 +49,30 @@ export function moduleEvaluationQuestions(
                 en: 'Rate each teammate from 1 to 10 for their work, responsibility and collaboration throughout the module. 1: very little contribution; 10: excellent contribution. Leave unanswered if you cannot assess them.',
             },
         },
+        {
+            type: 'self-comment',
+            key: 'overall_self_note',
+            label: {
+                eu: 'Nola deskribatuko zenuke zure ekarpena?',
+                en: 'How would you describe your contribution?',
+            },
+            explanation: {
+                eu: 'Azaldu labur zer egin duzun, zer egin duzun ondo eta zer hobetuko zenukeen. Aukerakoa.',
+                en: 'Briefly explain what you did, what went well and what you would improve. Optional.',
+            },
+        },
+        {
+            type: 'peer-comment',
+            key: 'overall_peers_note',
+            label: {
+                eu: 'Nola deskribatuko zenuke kide bakoitzaren ekarpena?',
+                en: 'How would you describe each teammate’s contribution?',
+            },
+            explanation: {
+                eu: 'Idatzi kide bakoitzari buruz labur eta errespetuz: zer ekarri duen taldeari eta zer hobetu dezakeen. Irakasleak bakarrik irakurriko du. Aukerakoa.',
+                en: 'Write briefly and respectfully about each teammate: what they brought to the team and what they could improve. Only the teacher will read it. Optional.',
+            },
+        },
         ...(saved?.filter((q) => q.type === 'text') ?? []),
     ];
 }
@@ -65,6 +92,9 @@ const mean = (values: (number | null)[]) => {
 };
 type Response = { studentId: number; answers: QuestionAnswers };
 
+const comment = (value: unknown) =>
+    typeof value === 'string' && value.trim() ? value.trim() : null;
+
 // Rows are evaluators; columns are recipients. Missing ratings never count as zero.
 export function moduleEvaluationSummary(
     snapshot: ReflectionAssignment,
@@ -74,6 +104,8 @@ export function moduleEvaluationSummary(
     const skills = questions.filter((q) => q.type === 'skill');
     const hasSelf = questions.some((q) => q.type === 'self-score');
     const hasPeers = questions.some((q) => q.type === 'peer-score');
+    const hasSelfComments = questions.some((q) => q.type === 'self-comment');
+    const hasPeerComments = questions.some((q) => q.type === 'peer-comment');
     return snapshot.teams.map((team) => {
         const matrix = team.members.map((evaluator) => {
             const response = responses.find(
@@ -113,6 +145,36 @@ export function moduleEvaluationSummary(
                         .map((row) => row.scores[column]),
                 ),
                 mean: mean(scores),
+                // Written comments received, the student's own first.
+                comments: team.members
+                    .flatMap((author) => {
+                        const answers = responses.find(
+                            (r) => r.studentId === author.studentId,
+                        )?.answers;
+                        const own = author.studentId === member.studentId;
+                        const notes = answers?.overall_peers_note;
+                        const text = own
+                            ? hasSelfComments
+                                ? comment(answers?.overall_self_note)
+                                : null
+                            : hasPeerComments &&
+                                notes &&
+                                typeof notes === 'object' &&
+                                !Array.isArray(notes)
+                              ? comment(notes[String(member.studentId)])
+                              : null;
+                        return text
+                            ? [
+                                  {
+                                      authorId: author.studentId,
+                                      authorName: author.studentName,
+                                      own,
+                                      text,
+                                  },
+                              ]
+                            : [];
+                    })
+                    .sort((a, b) => Number(b.own) - Number(a.own)),
                 received: scores.filter((v) => v !== null).length,
                 expected:
                     (hasSelf ? 1 : 0) +
@@ -196,6 +258,12 @@ export function moduleEvaluationRows(
                 'Jasotako balorazioak': member.received,
                 'Espero diren balorazioak': member.expected,
                 'Behin-behinekoa': team.complete ? 'Ez' : 'Bai',
+                'Jasotako iruzkinak': member.comments
+                    .map(
+                        ({ authorName, authorId, own, text }) =>
+                            `${own ? 'Autoebaluazioa' : `${authorName} (#${authorId})`}: ${text}`,
+                    )
+                    .join('\n\n'),
                 ...Object.fromEntries(
                     member.progress.flatMap((skill) => [
                         [

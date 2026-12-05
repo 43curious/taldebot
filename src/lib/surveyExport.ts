@@ -29,7 +29,8 @@ export function surveyExportRows(
             const peers =
                 question.type === 'activity-collaboration' ||
                 question.type === 'peer-rating' ||
-                question.type === 'peer-score'
+                question.type === 'peer-score' ||
+                question.type === 'peer-comment'
                     ? (team?.members
                           .filter((p) => p.studentId !== person.studentId)
                           .map((p) => p.studentId) ?? [])
@@ -44,7 +45,8 @@ export function surveyExportRows(
             const exportedAnswer =
                 question.type === 'activity-collaboration' ||
                 question.type === 'peer-rating' ||
-                question.type === 'peer-score'
+                question.type === 'peer-score' ||
+                question.type === 'peer-comment'
                     ? Object.fromEntries(
                           peers.map((id) => [
                               String(id),

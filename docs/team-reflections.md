@@ -30,11 +30,13 @@ At launch, the assignment snapshot captures each student's earliest preparation 
 
 **Auto- eta koebaluazioa** asks for one overall contribution score for oneself and one for each captured teammate: integer **1–10**, considering work, responsibility and collaboration across the module. The same standard applies to self and peers. Scores are optional and start unanswered. Only captured teammates can be rated; self is stored separately. Ratings never create collaboration evidence. Answers remain named and teacher-private; the form explains that they inform the tutor's assessment and that the tutor decides the final grade.
 
+Below the scores, students can write a short optional comment about their own contribution and one about each captured teammate (up to 1000 characters each). Comments follow the scores' rules: named, teacher-private, limited to captured teammates, and never collaboration evidence. Empty comments count as unanswered. Self and teammate comments are configured together and only alongside the 1–10 scores; evaluations launched earlier keep their questions. The report lists each student's received comments, their own first, under **Iruzkinak**, and the evaluation CSV adds them in **Jasotako iruzkinak**. No comment is sent to an external service.
+
 The questionnaire uses the existing versioned JSON; no migration beyond 0009 is required. Old saved rubric templates are simplified for future launches, retaining teacher-added custom text questions. Already launched evaluations retain their original questions, scales and answers.
 
 ## Matrix and tutor adjustments
 
-The report shows one matrix per captured team. **Rows are evaluators; columns are recipients.** The diagonal shows self-assessments. Each student's mean includes all numeric scores received, including their own. The group mean averages the available student means, giving each recipient equal weight even when coverage differs.
+The report shows one matrix per captured team. It calls each student's mean their coefficient (**koefizientea**), the group mean the group coefficient, and the difference the delta; CSV column names stay unchanged so existing spreadsheets keep working. **Rows are evaluators; columns are recipients.** The diagonal shows self-assessments. Each student's mean includes all numeric scores received, including their own. The group mean averages the available student means, giving each recipient equal weight even when coverage differs.
 
 `difference = student mean − group mean`
 

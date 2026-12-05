@@ -1,5 +1,6 @@
 import { reflectionTeam } from './reflectionQuestionnaire';
 import { ratingAnswerSchema } from './reflectionRubric';
+import { commentLength } from './moduleEvaluation';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, inArray, isNull, notInArray, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -619,6 +620,30 @@ export function validateSurveyAnswers(
                     'Baloratutako kideak ez dira talde honetakoak.',
                 );
             answers[question.key] = ratings;
+        } else if (question.type === 'self-comment') {
+            answers[question.key] = z
+                .string()
+                .trim()
+                .max(commentLength)
+                .parse(value ?? '');
+        } else if (question.type === 'peer-comment') {
+            const comments = z
+                .record(z.string().trim().max(commentLength))
+                .parse(value ?? {});
+            if (
+                Object.keys(comments).some(
+                    (key) =>
+                        String(Number(key)) !== key ||
+                        !allowed.has(Number(key)),
+                )
+            )
+                throw new InputError(
+                    'Baloratutako kideak ez dira talde honetakoak.',
+                );
+            // Empty comments are unanswered, not stored.
+            answers[question.key] = Object.fromEntries(
+                Object.entries(comments).filter(([, text]) => text),
+            );
         } else if (
             question.type === 'agreement' ||
             question.type === 'self-rating'
