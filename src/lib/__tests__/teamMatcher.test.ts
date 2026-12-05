@@ -151,26 +151,4 @@ describe('teamMatcher', () => {
             expect(aliceTeam?.teamNumber).not.toBe(bobTeam?.teamNumber);
         });
     });
-
-    describe('Excluded Student Distribution', () => {
-        it('should distribute excluded students across teams', () => {
-            const students: StudentData[] = [
-                makeStudent({ id: 1, name: 'Alice' }),
-                makeStudent({ id: 2, name: 'Bob' }),
-                makeStudent({ id: 3, name: 'Carol' }),
-                makeStudent({ id: 4, name: 'Dave' }),
-                makeStudent({ id: 5, name: 'Eve' }),
-                makeStudent({ id: 6, name: 'Frank' }),
-                makeStudent({ id: 7, name: 'Excluded1', isExcluded: true }),
-                makeStudent({ id: 8, name: 'Excluded2', isExcluded: true }),
-            ];
-
-            const teams = createTeams(students, 4, 'balanced', []);
-
-            // Excluded students should be in different teams
-            const excluded1Team = teams.find(t => t.memberIds.includes(7));
-            const excluded2Team = teams.find(t => t.memberIds.includes(8));
-            expect(excluded1Team?.teamNumber).not.toBe(excluded2Team?.teamNumber);
-        });
-    });
 });

@@ -1,6 +1,7 @@
 import type { teamDrafts } from '../../db/schema';
-import { historyScore, indexPairHistory } from './pairHistory';
-import { scoredSkills, skillGroups } from './skills';
+import { indexPairHistory } from './pairHistory';
+import { scoredSkills } from './skills';
+import { algorithmSkills, improvesScore, teamScorer } from './teamScore';
 import type { Allocation, FormationSnapshot } from './trackingTypes';
 
 const confidentScore = 8;
@@ -20,104 +21,24 @@ function pairsByStudent(pairs: { student1Id: number; student2Id: number }[]) {
     return peers;
 }
 
-type TeamScore = {
-    unmetAvoids: number;
-    anchors: number;
-    skills: number;
-    partnerships: number;
-};
-
-function improves(
-    first: TeamScore,
-    second: TeamScore,
-    previousFirst: TeamScore,
-    previousSecond: TeamScore,
-) {
-    const change = (key: keyof TeamScore) =>
-        first[key] + second[key] - previousFirst[key] - previousSecond[key];
-    // The first changed criterion decides whether the swap improves the draft.
-    return (
-        (-change('unmetAvoids') ||
-            change('anchors') ||
-            change('skills') ||
-            change('partnerships')) > 0
-    );
-}
-
-// Search from a valid allocation. Only the two affected teams can change a swap's score.
+// Search from a valid allocation with the same objective as greedy placement.
+// Only the two affected teams can change a swap's score.
 export function improveSurveyAllocation(
     allocation: Allocation[],
     snapshot: FormationSnapshot,
 ): Allocation[] {
     if (allocation.length < 2) return allocation;
     const blocked = pairsByStudent(snapshot.restrictions);
-    const previous = indexPairHistory(snapshot.history);
-    const projectType = snapshot.configuration.projectType;
-    const skillWeights = new Map(
-        skillGroups.map(({ key, prefix }) => [
-            key,
-            projectType === prefix ? 4 : projectType === 'balanced' ? 2 : 1,
-        ]),
+    const { score: scoreTeam } = teamScorer(
+        snapshot.inputs.map((input) => ({
+            id: input.studentId,
+            skills: algorithmSkills(input.assessment),
+            ...input.preferences,
+        })),
+        snapshot.configuration.projectType,
+        snapshot.history,
+        snapshot.historyMode,
     );
-    const inputs = new Map(
-        snapshot.inputs.map((input) => [
-            input.studentId,
-            {
-                ...input.preferences,
-                skills: scoredSkills(input.assessment)
-                    .filter(
-                        ({ category, val }) =>
-                            category !== 'skillsSoft' &&
-                            (val ?? 0) >= confidentScore,
-                    )
-                    .map(
-                        ({ name, category }) =>
-                            [name, skillWeights.get(category)!] as const,
-                    ),
-            },
-        ]),
-    );
-    function scoreTeam(ids: number[]): TeamScore {
-        const members = new Set(ids);
-        const coveredSkills = new Map<string, number>();
-        let unmetAvoids = 0;
-        let anchors = 0;
-        let partnerships = 0;
-        for (const id of ids) {
-            const input = inputs.get(id)!;
-            unmetAvoids += input.preferAvoid.filter((peer) =>
-                members.has(peer),
-            ).length;
-            anchors += Number(input.comfort.some((peer) => members.has(peer)));
-            partnerships +=
-                30 *
-                input.preferWith.filter((peer) => members.has(peer)).length;
-            const formerPeers = previous.get(id);
-            if (formerPeers) {
-                const candidates =
-                    formerPeers.size < ids.length
-                        ? formerPeers.keys()
-                        : members;
-                for (const peer of candidates)
-                    if (peer > id && members.has(peer))
-                        partnerships += historyScore(
-                            snapshot.historyMode,
-                            formerPeers.get(peer) ?? 0,
-                        );
-            }
-            for (const [skill, weight] of input.skills)
-                coveredSkills.set(skill, weight);
-        }
-        return {
-            unmetAvoids,
-            anchors,
-            skills: [...coveredSkills.values()].reduce(
-                (sum, weight) => sum + weight,
-                0,
-            ),
-            partnerships,
-        };
-    }
 
     const teams = allocation.map((team) => ({
         ...team,
@@ -153,11 +74,9 @@ export function improveSurveyAllocation(
                         const firstScore = scoreTeam(firstIds);
                         const secondScore = scoreTeam(secondIds);
                         if (
-                            improves(
-                                firstScore,
-                                secondScore,
-                                first.score,
-                                second.score,
+                            improvesScore(
+                                [first.score, second.score],
+                                [firstScore, secondScore],
                             )
                         ) {
                             first.studentIds = firstIds;

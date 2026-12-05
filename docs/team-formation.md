@@ -12,6 +12,15 @@ Independent update requests and later project surveys remain available. Their an
 
 Random/manual formation needs no schema migration. Town-based formation additionally requires the location migration described below. Validation covers zero-response random/manual allocation, attendance, hard restrictions, stale drafts, permission scope, overlapping memberships, later answers and unchanged history; authenticated HTTP checks cover the method endpoints and teams page.
 
+## Survey-informed formation
+
+**Gaitasunak eta hobespenak** uses the `survey-swaps-v3` policy. Greedy placement and a bounded swap search share one objective (`src/lib/teamScore.ts`), so the search cannot undo what placement balanced:
+
+1. Fewest unmet avoidance requests come first.
+2. Every other signal adds to one value: a student's anchor person in the team, each satisfied “work with” request, previous assignments according to the history mode, the team's best rating per skill above the scale midpoint (project skills count double), and soft-skill roles (a motivator, a mediator, and a penalty beyond two strong leaders).
+
+Spreading strong students scores higher than stacking them, and middle ratings still distinguish teams. Mandatory separations are repaired and validated before saving; the search never breaks them or changes team sizes. Unanswered skills use the scale's default. Drafts from earlier policies keep their recorded version.
+
 ## Town-based formation
 
 Jon chose **term-time town**, with the aim of keeping same-town students together (#16). The optional field belongs to the durable student record and is edited under “Ikasturteko bizilekua editatu” on the student page. Each currently responsible teacher can update or clear it; concurrent enrollments share it. Values have a 120-character limit. Ordinary teachers cannot edit inaccessible students.

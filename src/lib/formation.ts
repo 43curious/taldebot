@@ -22,53 +22,24 @@ import { loadFormationPeople, loadFormationProfiles } from './studentProfiles';
 import type { DataSession } from './studentIdentity';
 import { academicPeriod } from './studentIdentity';
 import { createTeams, type StudentData } from './teamMatcher';
+import { algorithmSkills } from './teamScore';
 import { createTeamsV1 } from './teamMatcherV1';
 import { randomAllocation, validateTeamSizes } from './formationMethods';
 import { applyRestrictions, validateAllocation } from './allocationRules';
 export { applyRestrictions, validateAllocation } from './allocationRules';
 import { locationAllocation } from './locationFormation';
-import { skillScale, type Skills } from './skills';
+import { skillScale } from './skills';
 import {
     improveSurveyAllocation,
     surveyAllocationSummary,
 } from './surveyFormation';
 import type {
-    AssessmentValues,
     Allocation,
     FormationMethod,
     FormationSnapshot,
     HistoryMode,
 } from './trackingTypes';
 
-const baseline = (value: number | undefined) =>
-    value ?? skillScale.defaultValue;
-function algorithmSkills(values: AssessmentValues): Skills {
-    return {
-        skillsNarrative: {
-            creativity: baseline(values.skillsNarrative.creativity),
-            writing: baseline(values.skillsNarrative.writing),
-            references: baseline(values.skillsNarrative.references),
-            communication: baseline(values.skillsNarrative.communication),
-        },
-        skillsTechnical: {
-            camera: baseline(values.skillsTechnical.camera),
-            sound: baseline(values.skillsTechnical.sound),
-            editing: baseline(values.skillsTechnical.editing),
-        },
-        skillsManagement: {
-            planning: baseline(values.skillsManagement.planning),
-            production: baseline(values.skillsManagement.production),
-        },
-        skillsSoft: {
-            leadership: baseline(values.skillsSoft.leadership),
-            listening: baseline(values.skillsSoft.listening),
-            proactivity: baseline(values.skillsSoft.proactivity),
-            teamwork: baseline(values.skillsSoft.teamwork),
-            motivation: baseline(values.skillsSoft.motivation),
-            conflict: baseline(values.skillsSoft.conflict),
-        },
-    };
-}
 const pairKey = (first: number, second: number) =>
     [first, second].sort((a, b) => a - b).join(':');
 
@@ -516,7 +487,8 @@ export async function generateDraft(
             ? improveSurveyAllocation(repaired, snapshot)
             : repaired;
     if (version === 'v2')
-        snapshot.configuration.policyVersion = 'survey-swaps-v2';
+        // v3: greedy placement and swaps share one objective (teamScore.ts).
+        snapshot.configuration.policyVersion = 'survey-swaps-v3';
     validateAllocation(
         allocation,
         active.map((input) => input.studentId),
