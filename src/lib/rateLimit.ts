@@ -25,6 +25,12 @@ export const loginAddressLimit: RateLimit = {
     max: 50,
     windowMs: 15 * minute,
 };
+/** Account requests from one address; every request counts, not only failures. */
+export const accountRequestLimit: RateLimit = {
+    name: 'account-request',
+    max: 5,
+    windowMs: 60 * minute,
+};
 /**
  * Unknown access codes from one address. A class behind one campus address
  * stays far below it; trying every code from one address takes weeks.

@@ -171,6 +171,7 @@ const hiddenFields = Array.from(selection).filter(
                             type="checkbox"
                             name="evaluation"
                             value="1"
+                            class="evaluation-toggle"
                             checked={showEvaluation}
                         />
                         Amaierako ebaluazioa erakutsi
@@ -421,6 +422,10 @@ const hiddenFields = Array.from(selection).filter(
         min-height: 1rem;
         padding: 0;
         accent-color: #0f766e;
+    }
+    /* Matches the end-score points it reveals. */
+    .assessment-selection input.evaluation-toggle {
+        accent-color: #b45309;
     }
 
     .assessment-chart-project .chart-bars {

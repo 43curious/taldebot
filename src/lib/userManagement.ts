@@ -107,27 +107,38 @@ export async function createUser(
         .extend({ password: z.string().min(1) })
         .parse(data);
     const hashedPassword = await hashPassword(input.password);
-    return db.transaction(async (tx) => {
-        await currentMaster(tx, access);
-        if (
-            await tx.query.users.findFirst({
-                where: eq(users.username, input.username),
-            })
-        )
-            throw new InputError('Erabiltzaile izena existitzen da dagoeneko.');
-        const [account] = await tx
-            .insert(users)
-            .values({
-                username: input.username,
-                fullName: input.fullName || null,
-                email: input.email || null,
-                role: input.role,
-                hashedPassword,
-            })
-            .returning({ id: users.id });
-        await responsibilities(tx, account.id, input);
-        return account.id;
-    });
+    return db.transaction((tx) =>
+        insertAccount(tx, access, input, hashedPassword),
+    );
+}
+
+/** Creates an account from an already hashed password, inside the caller's transaction. */
+export async function insertAccount(
+    tx: DataSession,
+    access: TeacherAccess,
+    data: AccountInput,
+    hashedPassword: string,
+) {
+    const input = accountSchema.parse(data);
+    await currentMaster(tx, access);
+    if (
+        await tx.query.users.findFirst({
+            where: eq(users.username, input.username),
+        })
+    )
+        throw new InputError('Erabiltzaile izena existitzen da dagoeneko.');
+    const [account] = await tx
+        .insert(users)
+        .values({
+            username: input.username,
+            fullName: input.fullName || null,
+            email: input.email || null,
+            role: input.role,
+            hashedPassword,
+        })
+        .returning({ id: users.id });
+    await responsibilities(tx, account.id, input);
+    return account.id;
 }
 
 export async function updateUser(

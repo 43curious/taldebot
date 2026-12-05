@@ -22,7 +22,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
             const path = context.url.pathname;
             if (
                 (path.startsWith('/admin/') &&
-                    !['/admin/login', '/admin/login/submit'].includes(path)) ||
+                    ![
+                        '/admin/login',
+                        '/admin/login/submit',
+                        '/admin/register',
+                    ].includes(path)) ||
                 path.startsWith('/api/admin/')
             ) {
                 if (path !== '/api/admin/logout') {

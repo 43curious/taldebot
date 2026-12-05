@@ -71,3 +71,26 @@ Zorte on proiektuarekin!
         return { success: false, error };
     }
 }
+
+// Tells administrators a registration is waiting; it never includes the password.
+export async function sendAccountRequestNotice(to: string[], fullName: string) {
+    const config = smtpConfig({ ...import.meta.env, ...process.env });
+    const subject = 'TaldeBOT: kontu-eskaera berria';
+    const text = `${fullName} irakasleak TaldeBOTen kontua eskatu du. Onartzeko edo baztertzeko, ireki Ezarpenak → Erabiltzaileen kudeaketa.`;
+    if (!config || !to.length) {
+        console.log(`--- EMAIL SIMULATION --- ${subject}: ${fullName}`);
+        return { success: true };
+    }
+    try {
+        await nodemailer.createTransport(config).sendMail({
+            from: `"TaldeBOT" <${process.env.SMTP_USER || 'noreply@example.com'}>`,
+            to,
+            subject,
+            text,
+        });
+        return { success: true };
+    } catch (error) {
+        console.error('Email error:', error);
+        return { success: false, error };
+    }
+}

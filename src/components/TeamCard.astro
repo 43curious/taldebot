@@ -5,21 +5,38 @@ interface Props {
     membersWithSkills: TeamMember[];
     justification: string;
     towns?: Map<number, string | null>;
+    /** Members can be dragged, or picked, to swap them with another team's. */
+    swappable?: boolean;
 }
-const { teamNumber, membersWithSkills, justification, towns } = Astro.props;
+const { teamNumber, membersWithSkills, justification, towns, swappable } =
+    Astro.props;
 ---
 
-<article class="teacher-panel flex flex-col">
-    <header class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+<article class="teacher-panel flex flex-col" data-team-card={teamNumber}>
+    <header class="flex items-center justify-between gap-3 rounded-t-xl border-b border-teal-100 bg-teal-50 px-5 py-4">
         <h2 class="text-sm text-slate-900">{teamNumber}. taldea</h2>
-        <span class="text-xs text-slate-500">
+        <span class="text-xs text-teal-800">
             {membersWithSkills.length} kide
         </span>
     </header>
     <ul class="divide-y divide-slate-100 px-5">
         {membersWithSkills.map((member) => (
             <li class="py-3 text-sm text-slate-800">
-                {member.name}
+                {swappable && member.studentRecordId ? (
+                    <button
+                        type="button"
+                        draggable="true"
+                        class="swap-member -mx-2 min-h-11 font-semibold cursor-grab rounded-lg px-2 text-left hover:bg-slate-50 active:cursor-grabbing aria-pressed:bg-teal-50 aria-pressed:text-teal-800 aria-pressed:ring-1 aria-pressed:ring-teal-600"
+                        aria-pressed="false"
+                        data-student-record-id={member.studentRecordId}
+                        data-team={teamNumber}
+                        data-name={member.name}
+                    >
+                        {member.name}
+                    </button>
+                ) : (
+                    <span class="font-semibold">{member.name}</span>
+                )}
                 {towns && (
                     <span class="ml-2 text-xs text-slate-500">
                         {towns.get(member.id) || 'Kokapen ezezaguna'}

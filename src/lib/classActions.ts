@@ -10,6 +10,8 @@ import {
 import type { AppDatabase } from './db';
 import { InputError } from './input';
 import { prepareRosterImport } from './roster';
+import { classSpecialties, parseSpecialties } from './specialties';
+import { parseCompetences } from './degreeCompetences';
 import {
     academicPeriod,
     endEnrollment,
@@ -33,7 +35,8 @@ export type ClassAction =
     | 'delete-student'
     | 'enroll-student'
     | 'move-student'
-    | 'delete-class';
+    | 'delete-class'
+    | 'save-notes';
 
 export interface ClassActionResult {
     message: string;
@@ -45,9 +48,6 @@ const field = (form: FormData, key: string) =>
     String(form.get(key) || '').trim();
 const id = (form: FormData, key: string) => Number(field(form, key)) || 0;
 const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-const divisions = ['sormena', 'digitala'] as const;
-const isDivision = (value: string): value is (typeof divisions)[number] =>
-    (divisions as readonly string[]).includes(value);
 
 async function requireDegree(
     db: AppDatabase,
@@ -98,7 +98,18 @@ const actions: Record<
         const name = field(form, 'name');
         if (!degreeId || !name)
             throw new InputError('Graduaren izena beharrezkoa da.');
-        await db.update(degrees).set({ name }).where(eq(degrees.id, degreeId));
+        await db
+            .update(degrees)
+            .set({
+                name,
+                specialties: parseSpecialties(field(form, 'specialties')),
+                // Empty keeps the standard audiovisual competences.
+                competences:
+                    parseCompetences(field(form, 'competences')).length > 0
+                        ? parseCompetences(field(form, 'competences'))
+                        : null,
+            })
+            .where(eq(degrees.id, degreeId));
         return { message: 'Gradua eguneratu da.' };
     },
     async class(db, access, form) {
@@ -151,8 +162,6 @@ const actions: Record<
         const email = field(form, 'email');
         if (email && !validEmail(email))
             throw new InputError('Emaila ez da balioduna.');
-        if (division && !isDivision(division))
-            throw new InputError('Taldea ez da balioduna.');
         await db.transaction(async (tx) => {
             const member = await tx.query.classMembers.findFirst({
                 where: and(
@@ -163,6 +172,24 @@ const actions: Record<
             if (!member?.studentRecordId)
                 throw new InputError(
                     'Ikaslearen identitatea berrikusi behar da.',
+                );
+            // Only the degree's specialties for this year, or the one already recorded.
+            const group = await tx.query.classes.findFirst({
+                where: eq(classes.id, classId),
+            });
+            const degree = group?.degreeId
+                ? await tx.query.degrees.findFirst({
+                      where: eq(degrees.id, group.degreeId),
+                  })
+                : undefined;
+            if (
+                division &&
+                !classSpecialties(degree?.specialties, group?.year ?? 0, [
+                    member.division,
+                ]).some((option) => option.key === division)
+            )
+                throw new InputError(
+                    'Espezialitate hori ez dago klase honen graduan.',
                 );
             await updateStudentIdentity(
                 tx,
@@ -184,7 +211,7 @@ const actions: Record<
                 .update(classMembers)
                 .set({
                     tutor: field(form, 'tutor') || null,
-                    division: isDivision(division) ? division : null,
+                    division: division || null,
                     academicStatus: field(form, 'academicStatus') || null,
                     ...(canEditNotes
                         ? {
@@ -196,6 +223,31 @@ const actions: Record<
                 .where(eq(classMembers.id, memberId));
         });
         return { message: 'Ikaslea eguneratu da.' };
+    },
+    // The one class change open to teachers: their own private note on a student.
+    async 'save-notes'(db, access, form) {
+        const classId = id(form, 'classId');
+        const memberId = id(form, 'id');
+        requireClass(access, classId);
+        const member = await db.query.classMembers.findFirst({
+            where: and(
+                eq(classMembers.id, memberId),
+                eq(classMembers.classId, classId),
+            ),
+        });
+        if (!member) throw new InputError('Ikaslea ez da aurkitu.', 404);
+        if (
+            !isMaster(access) &&
+            member.notes &&
+            member.notesAuthorId !== access.actor.id
+        )
+            throw new InputError('Oharrak egilearentzat bakarrik dira.', 403);
+        const notes = field(form, 'notes');
+        await db
+            .update(classMembers)
+            .set({ notes: notes || null, notesAuthorId: access.actor.id })
+            .where(eq(classMembers.id, memberId));
+        return { message: notes ? 'Oharra gorde da.' : 'Oharra ezabatu da.' };
     },
     async import(db, access, form) {
         const classId = id(form, 'classId');
@@ -289,5 +341,7 @@ export function runClassAction(
     action: ClassAction,
     form: FormData,
 ) {
+    // Degrees, classes and rosters are maintained by administrators.
+    if (action !== 'save-notes') requireMaster(access);
     return actions[action](db, access, form);
 }

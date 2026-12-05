@@ -140,12 +140,12 @@ const teamNumbers = [...new Set(review.members.map((m) => m.teamNumber))].sort(
         <a
             href={
                 evaluationClass
-                    ? `/admin/reflections?class=${evaluationClass.classId}`
+                    ? '/admin/dashboard?view=evaluation'
                     : `/admin/teams/${id.data}${legacyDraft ? `?version=${legacyDraft.algorithmVersion}` : ''}`
             }
             class="mb-4 inline-flex min-h-11 items-center text-sm text-slate-500"
         >
-            ← {evaluationClass ? 'Balorazioak' : 'Jardueraren taldeak'}
+            ← {evaluationClass ? 'Proiektuak' : 'Jardueraren taldeak'}
         </a>
         <header class="mb-6">
             <h1>Talde-lanaren balorazioa</h1>

@@ -60,7 +60,6 @@ import {
 } from '../surveyCollections';
 import { createTeamEvaluation } from '../teamEvaluation';
 import { loadProjectMonitor } from '../projectMonitor';
-import { loadReflectionIndex } from '../reflectionIndex';
 
 let f: Awaited<ReturnType<typeof testDatabase>>;
 beforeEach(async () => {
@@ -299,15 +298,6 @@ it('opens an evaluation directly for the teacher’s exact teams and restricts p
             questions: [standardQuestions()[0]],
         }),
     ).rejects.toMatchObject({ status: 409 });
-    const index = await loadReflectionIndex(s.db, current, s.group.id);
-    expect(index.ready).toEqual([]);
-    expect(index.collections).toMatchObject([
-        { id, revision: 1, total: members.length, completed: 1 },
-    ]);
-    await closeSurvey(s.db, current, id);
-    expect(
-        (await loadReflectionIndex(s.db, current, s.group.id)).ready,
-    ).toMatchObject([{ id: project!.id, assignmentId: assignment!.id }]);
 });
 
 it('rejects duplicate or out-of-class assignments and refreshes the teacher’s class grants before launch', async () => {
@@ -388,9 +378,6 @@ async function legacyDraft(
 it('uses saved legacy teams for evaluation without regeneration, changing membership or inventing formation inputs', async () => {
     const s = await setup();
     const draft = (await legacyDraft(s))!;
-    expect(
-        (await loadReflectionIndex(s.db, s.access, s.group.id)).ready,
-    ).toMatchObject([{ id: s.project.id, assignmentId: null }]);
     const before = await s.db.query.teams.findMany();
     const participants = await s.db.query.students.findMany();
     await s.db

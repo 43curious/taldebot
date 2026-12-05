@@ -1,5 +1,6 @@
 ---
 export const prerender = false;
+import { specialtyLabel } from '../../../lib/specialties';
 import ReflectionDebrief from '../../../components/ReflectionDebrief.astro';
 import SurveyInvitations from '../../../components/SurveyInvitations';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
@@ -81,6 +82,27 @@ const simulated = Astro.url.searchParams.get('simulated');
 const responses = await db.query.surveyResponses.findMany({
     where: eq(surveyResponses.surveyId, survey.id),
 });
+// Secondary links and downloads live in the ⋯ menu; shown only when it has items.
+const hasMenu =
+    Boolean(survey.projectId) ||
+    (survey.kind !== 'reflection' && Boolean(survey.classId)) ||
+    (survey.kind !== 'reflection' &&
+        (isMaster(access) || survey.createdBy === access.actor.id)) ||
+    responses.length > 0;
+// An open evaluation with answers missing leads with its progress; results stay one link away.
+const evaluating =
+    survey.kind === 'reflection' &&
+    !survey.closedAt &&
+    responses.length < audience.length;
+const showProgress =
+    evaluating && Astro.url.searchParams.get('view') !== 'results';
+const answeredIds = new Set(responses.map((row) => row.studentId));
+const evaluationPending = audience.filter(
+    (person) => !answeredIds.has(person.studentId),
+);
+const evaluationPercent = audience.length
+    ? Math.round((responses.length / audience.length) * 100)
+    : 0;
 const versions = await db.query.questionnaireVersions.findMany({
     where: inArray(questionnaireVersions.id, [
         ...new Set(responses.map((row) => row.versionId)),
@@ -135,11 +157,11 @@ const query = new URLSearchParams({
 ---
 
 <AdminLayout title={survey.name}>
-    <section class="teacher-page mx-auto max-w-4xl">
+    <section class="teacher-page">
         <a
             href={
                 survey.kind === 'reflection'
-                    ? `/admin/reflections?${query}`
+                    ? '/admin/dashboard?view=evaluation'
                     : reviewable
                       ? `/admin/surveys?${query}`
                       : `/admin/monitor/${survey.projectId}`
@@ -148,30 +170,101 @@ const query = new URLSearchParams({
         >
             ←{' '}
             {survey.kind === 'reflection'
-                ? 'Balorazioak'
+                ? 'Proiektuak'
                 : reviewable
                   ? 'Inkestak'
                   : 'Proiektuaren jarraipena'}
         </a>
-        <header class="mb-6">
-            <h1>
-                {survey.kind === 'reflection'
-                    ? survey.projectName || survey.name
-                    : survey.name}
-            </h1>
-            {survey.kind === 'reflection' && (
-                <p class="mt-2 text-xs text-slate-500">
-                    Proiektu osteko balorazioa · Irakasleen informazio pribatua
+        <header class="mb-6 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h1>
+                    {survey.kind === 'reflection'
+                        ? survey.projectName || survey.name
+                        : survey.name}
+                </h1>
+                {survey.kind === 'reflection' && (
+                    <p class="mt-2 text-xs text-slate-500">
+                        Proiektu osteko balorazioa · Irakasleen informazio
+                        pribatua
+                    </p>
+                )}
+                <p class="mt-2 text-sm text-slate-500">
+                    {survey.className} · {survey.academicPeriod} · v
+                    {version.version} · {survey.closedAt ? 'Itxita' : 'Irekita'}
                 </p>
+                <p class="mt-1 text-xs text-slate-500">
+                    {responses.length} / {audience.length} erantzun ·{' '}
+                    {new Date(survey.launchedAt).toLocaleDateString('eu-ES')}
+                </p>
+            </div>
+            {hasMenu && (
+                <details class="survey-menu teacher-menu shrink-0 print:hidden">
+                    <summary aria-label="Aukera gehiago" title="Aukera gehiago">
+                        <svg
+                            aria-hidden="true"
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="h-5 w-5"
+                            fill="currentColor"
+                            viewBox="0 0 24 24"
+                        >
+                            <circle cx="5" cy="12" r="2" />
+                            <circle cx="12" cy="12" r="2" />
+                            <circle cx="19" cy="12" r="2" />
+                        </svg>
+                    </summary>
+                    <div class="teacher-menu-content">
+                        {survey.projectId && (
+                            <a href={`/admin/teams/${survey.projectId}`}>
+                                Jardueraren taldeak
+                            </a>
+                        )}
+                        {survey.kind !== 'reflection' && survey.classId && (
+                            <a href={`/admin/classes?${query}`}>
+                                Ikasleen zerrenda
+                            </a>
+                        )}
+                        {survey.kind !== 'reflection' &&
+                            (isMaster(access) ||
+                                survey.createdBy === access.actor.id) && (
+                                <a
+                                    href={`/admin/questionnaires?id=${version.questionnaireId}`}
+                                >
+                                    Galdera-sortaren hurrengo bertsioa editatu
+                                </a>
+                            )}
+                        {reviewable && responses.length > 0 && (
+                            <a
+                                href={`/api/admin/export-survey?surveyId=${survey.id}`}
+                            >
+                                Erantzunak CSV
+                            </a>
+                        )}
+                        {responses.length > 0 &&
+                            version.questions.some(
+                                (q) =>
+                                    q.type === 'self-rating' ||
+                                    q.type === 'self-score',
+                            ) && (
+                                <a
+                                    href={`/api/admin/export-survey?surveyId=${survey.id}&view=assessment`}
+                                >
+                                    Auto- eta koebaluazioa CSV
+                                </a>
+                            )}
+                        {responses.length > 0 &&
+                            survey.assignmentSnapshot &&
+                            version.questions.some(
+                                (q) => q.type === 'self-score',
+                            ) && (
+                                <a
+                                    href={`/api/admin/export-survey?surveyId=${survey.id}&format=xlsx`}
+                                >
+                                    Excel · orri bat taldeko
+                                </a>
+                            )}
+                    </div>
+                </details>
             )}
-            <p class="mt-2 text-sm text-slate-500">
-                {survey.className} · {survey.academicPeriod} · v
-                {version.version} · {survey.closedAt ? 'Itxita' : 'Irekita'}
-            </p>
-            <p class="mt-1 text-xs text-slate-500">
-                {responses.length} / {audience.length} erantzun ·{' '}
-                {new Date(survey.launchedAt).toLocaleDateString('eu-ES')}
-            </p>
         </header>
         {evaluationCode && (
             <div class="teacher-panel mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
@@ -208,49 +301,6 @@ const query = new URLSearchParams({
                 mantendu dira.
             </p>
         )}
-        <div class="teacher-toolbar mb-5">
-            {survey.projectId && (
-                <a
-                    href={`/admin/teams/${survey.projectId}`}
-                    class="teacher-button"
-                >
-                    Jardueraren taldeak
-                </a>
-            )}
-            {survey.kind !== 'reflection' && survey.classId && (
-                <a href={`/admin/classes?${query}`} class="teacher-button">
-                    Ikasleen zerrenda
-                </a>
-            )}
-            {survey.kind !== 'reflection' &&
-                (isMaster(access) || survey.createdBy === access.actor.id) && (
-                    <a
-                        href={`/admin/questionnaires?id=${version.questionnaireId}`}
-                        class="teacher-button"
-                    >
-                        Galdera-sortaren hurrengo bertsioa editatu
-                    </a>
-                )}
-            {reviewable && responses.length > 0 && (
-                <a
-                    href={`/api/admin/export-survey?surveyId=${survey.id}`}
-                    class="teacher-button"
-                >
-                    Erantzunak CSV
-                </a>
-            )}
-            {responses.length > 0 &&
-                version.questions.some(
-                    (q) => q.type === 'self-rating' || q.type === 'self-score',
-                ) && (
-                    <a
-                        href={`/api/admin/export-survey?surveyId=${survey.id}&view=assessment`}
-                        class="teacher-button"
-                    >
-                        Auto- eta koebaluazioa CSV
-                    </a>
-                )}
-        </div>
         {studentLink &&
             audience.some(
                 (person) =>
@@ -340,12 +390,67 @@ const query = new URLSearchParams({
                     />
                 </details>
             )}
-        {survey.kind === 'reflection' ? (
-            <ReflectionDebrief
-                context={context}
-                responses={responses}
-                canSubmit={canSubmit}
-            />
+        {showProgress ? (
+            <section
+                class="teacher-panel p-4 sm:p-5"
+                aria-labelledby="evaluation-progress"
+            >
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 id="evaluation-progress" class="text-base">
+                        Balorazioaren aurrerapena
+                    </h2>
+                    <a
+                        href={`?view=results`}
+                        class="inline-flex min-h-11 items-center text-sm text-teal-700 hover:underline"
+                    >
+                        Behin-behineko emaitzak →
+                    </a>
+                </div>
+                <p class="mt-1 text-sm text-slate-600">
+                    {responses.length} / {audience.length} ikaslek erantzun dute
+                </p>
+                <div
+                    role="progressbar"
+                    aria-label="Balorazioaren bete-maila"
+                    aria-valuenow={evaluationPercent}
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    class="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"
+                >
+                    <div
+                        class="h-full rounded-full bg-[#b45309]"
+                        style={`width: ${evaluationPercent}%`}
+                    />
+                </div>
+                <h3 class="mt-5 text-sm font-semibold text-slate-800">
+                    Erantzuteke ({evaluationPending.length})
+                </h3>
+                <ul class="mt-2 columns-1 gap-6 text-sm text-slate-700 sm:columns-2">
+                    {evaluationPending.map((person) => (
+                        <li class="py-0.5">{person.studentName}</li>
+                    ))}
+                </ul>
+            </section>
+        ) : survey.kind === 'reflection' ? (
+            <>
+                {evaluating && (
+                    <p class="mb-4 text-sm text-slate-600">
+                        Behin-behineko emaitzak: {responses.length} /{' '}
+                        {audience.length} erantzun.{' '}
+                        <a
+                            href="?"
+                            class="text-teal-700 underline underline-offset-2"
+                        >
+                            Aurrerapena ikusi
+                        </a>
+                    </p>
+                )}
+                <ReflectionDebrief
+                    context={context}
+                    responses={responses}
+                    canSubmit={canSubmit}
+                />
+            </>
         ) : (
             <div class="teacher-panel divide-y divide-slate-100">
                 {audience.map((person) => {
@@ -372,7 +477,7 @@ const query = new URLSearchParams({
                                             person.addedAt,
                                         ).toLocaleDateString('eu-ES')}
                                         {person.snapshot.division
-                                            ? ` · ${person.snapshot.division === 'sormena' ? 'Sormena' : 'Digitala'}`
+                                            ? ` · ${specialtyLabel(person.snapshot.division)}`
                                             : ''}
                                     </p>
                                 </div>
@@ -473,6 +578,24 @@ const query = new URLSearchParams({
         )}
     </section>
 </AdminLayout>
+<script>
+    // Close the ⋯ menu on an outside click or Escape.
+    const menu = document.querySelector<HTMLDetailsElement>('.survey-menu');
+    document.addEventListener('click', (event) => {
+        if (
+            menu &&
+            event.target instanceof Node &&
+            !menu.contains(event.target)
+        )
+            menu.open = false;
+    });
+    menu?.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && menu.open) {
+            menu.open = false;
+            menu.querySelector('summary')?.focus();
+        }
+    });
+</script>
 <style>
     .teacher-page input[type='checkbox'] {
         width: 1rem;

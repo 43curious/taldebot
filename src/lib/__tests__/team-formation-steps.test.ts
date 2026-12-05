@@ -106,6 +106,23 @@ function scorerFor(people: Person[]) {
 }
 
 describe('team objective', () => {
+    it('counts a degree’s own competences like the standard skills', () => {
+        // Magisterio-style competence stored under the technical area.
+        const own = (value: number): AssessmentValues => ({
+            ...blank,
+            skillsTechnical: { 'ikasgela-kudeatzea': value } as never,
+        });
+        const { score } = scorerFor([
+            { id: 1, assessment: own(9) },
+            { id: 2, assessment: own(9) },
+            { id: 3, assessment: own(2) },
+            { id: 4, assessment: own(2) },
+        ]);
+        const spread = score([1, 3]).value + score([2, 4]).value;
+        const stacked = score([1, 2]).value + score([3, 4]).value;
+        expect(spread).toBeGreaterThan(stacked);
+    });
+
     it('rewards spreading strong students and counts middle ratings', () => {
         const { score } = scorerFor([
             { id: 1, assessment: rated({ camera: 9 }) },

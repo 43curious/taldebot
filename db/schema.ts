@@ -26,10 +26,26 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
+/** A degree's optional specialty (e.g. Sormena, a Magisterio mention) and the years that have it. */
+export type DegreeSpecialty = { key: string; label: string; years: number[] };
+/** A degree's own professional competence; soft skills stay shared by every degree. */
+export type DegreeCompetence = {
+    key: string;
+    area: 'narrative' | 'technical' | 'management';
+    label: { eu: string; en: string };
+    explanation: { eu: string; en: string };
+};
 export const degrees = sqliteTable('degrees', {
     id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull().unique(),
     createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+    specialties: text('specialties', { mode: 'json' }).$type<
+        DegreeSpecialty[]
+    >(),
+    /** Null keeps the standard audiovisual competences. */
+    competences: text('competences', { mode: 'json' }).$type<
+        DegreeCompetence[]
+    >(),
 });
 
 export const classes = sqliteTable(
@@ -105,7 +121,8 @@ export const classMembers = sqliteTable(
             .references(() => classes.id, { onDelete: 'cascade' }),
         name: text('name').notNull(),
         email: text('email'),
-        division: text('division').$type<'sormena' | 'digitala'>(),
+        /** A key from the degree's specialties, e.g. 'sormena'. */
+        division: text('division'),
         createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
         nationalId: text('national_id'),
         tutor: text('tutor'),
@@ -346,6 +363,36 @@ export const teamHistory = sqliteTable(
     (table) => [index('team_history_project_id').on(table.projectId)],
 );
 
+/** Manual swaps a teacher made between two teams, kept as the project's change history. */
+export const teamChanges = sqliteTable(
+    'team_changes',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        projectId: integer('project_id')
+            .notNull()
+            .references(() => projects.id, { onDelete: 'cascade' }),
+        /** Student records and names as they were at the time of the swap. */
+        firstStudentId: integer('first_student_id').notNull(),
+        firstName: text('first_name').notNull(),
+        firstTeam: integer('first_team').notNull(),
+        secondStudentId: integer('second_student_id').notNull(),
+        secondName: text('second_name').notNull(),
+        secondTeam: integer('second_team').notNull(),
+        /** Confirmed revision the swap produced; null when only the draft changed. */
+        revision: integer('revision'),
+        changedBy: integer('changed_by').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        changedAt: text('changed_at').notNull(),
+        /** Set when the teacher undid the swap; the entry stays in the history. */
+        undoneAt: text('undone_at'),
+        undoneBy: integer('undone_by').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+    },
+    (table) => [index('team_changes_project_id').on(table.projectId)],
+);
+
 export const users = sqliteTable('users', {
     id: integer('id').primaryKey({ autoIncrement: true }),
     username: text('username').notNull().unique(),
@@ -354,6 +401,26 @@ export const users = sqliteTable('users', {
     fullName: text('full_name'),
     email: text('email'),
     createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Self-registrations wait here, outside `users`, until an administrator decides.
+export const accountRequests = sqliteTable('account_requests', {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    username: text('username').notNull(),
+    fullName: text('full_name').notNull(),
+    email: text('email').notNull(),
+    /** Cleared once the request is decided. */
+    hashedPassword: text('hashed_password'),
+    message: text('message'),
+    createdAt: text('created_at').notNull(),
+    decidedAt: text('decided_at'),
+    decidedBy: integer('decided_by').references(() => users.id, {
+        onDelete: 'set null',
+    }),
+    outcome: text('outcome').$type<'approved' | 'rejected'>(),
+    userId: integer('user_id').references(() => users.id, {
+        onDelete: 'set null',
+    }),
 });
 
 export const enrollments = sqliteTable(
@@ -801,7 +868,7 @@ export const surveyCollections = sqliteTable(
         groupIds: text('group_ids', { mode: 'json' })
             .$type<number[]>()
             .notNull(),
-        division: text('division').$type<'sormena' | 'digitala' | null>(),
+        division: text('division'),
         projectId: integer('project_id').references(() => projects.id, {
             onDelete: 'set null',
         }),

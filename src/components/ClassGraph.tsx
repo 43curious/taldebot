@@ -697,9 +697,12 @@ export default function ClassGraph({
                                     <>
                                         <dt>Adarra</dt>
                                         <dd>
-                                            {selected.division === 'digitala'
-                                                ? 'Digitala'
-                                                : 'Sormena'}
+                                            {selected.division
+                                                .charAt(0)
+                                                .toUpperCase() +
+                                                selected.division
+                                                    .slice(1)
+                                                    .replace(/-/g, ' ')}
                                         </dd>
                                     </>
                                 )}

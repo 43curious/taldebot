@@ -1,6 +1,9 @@
 import type { APIRoute } from 'astro';
 import { inArray, eq } from 'drizzle-orm';
 import Papa from 'papaparse';
+import * as XLSX from 'xlsx';
+import { evaluationWorkbook } from '../../../lib/evaluationWorkbook';
+import { moduleEvaluationSummary } from '../../../lib/moduleEvaluation';
 import { surveyExportRows } from '../../../lib/surveyExport';
 import { reflectionAssessmentRows } from '../../../lib/reflectionSummary';
 import { db } from '../../../lib/db';
@@ -35,7 +38,9 @@ export const GET: APIRoute = async ({ url, locals }) => {
                 responses.map((row) => row.versionId),
             ),
         });
-        const assessment = url.searchParams.get('view') === 'assessment';
+        const workbook = url.searchParams.get('format') === 'xlsx';
+        const assessment =
+            workbook || url.searchParams.get('view') === 'assessment';
         if (
             assessment &&
             (survey.kind !== 'reflection' || !survey.assignmentSnapshot)
@@ -43,6 +48,28 @@ export const GET: APIRoute = async ({ url, locals }) => {
             throw new InputError(
                 'Inkesta honek ez du talde-ebaluaziorik.',
                 409,
+            );
+        if (workbook && survey.assignmentSnapshot)
+            // One sheet per team: quantitative matrix and qualitative comments.
+            return new Response(
+                XLSX.write(
+                    evaluationWorkbook(
+                        moduleEvaluationSummary(
+                            survey.assignmentSnapshot,
+                            context.version.questions,
+                            responses,
+                        ),
+                    ),
+                    { type: 'buffer', bookType: 'xlsx' },
+                ),
+                {
+                    headers: {
+                        'Content-Type':
+                            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        'Content-Disposition': `attachment; filename="ebaluazioa-${survey.id}.xlsx"`,
+                        'Cache-Control': 'private, no-store',
+                    },
+                },
             );
         const rows: Record<string, string | number>[] =
             assessment && survey.assignmentSnapshot

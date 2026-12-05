@@ -17,12 +17,16 @@ export function algorithmSkills(values: AssessmentValues): Skills {
             const answered: Partial<Record<string, number>> = values[key];
             return [
                 key,
-                Object.fromEntries(
-                    keys.map((skill) => [
-                        skill,
-                        answered[skill] ?? skillScale.defaultValue,
-                    ]),
-                ),
+                {
+                    // A degree's own competences arrive as extra keys.
+                    ...answered,
+                    ...Object.fromEntries(
+                        keys.map((skill) => [
+                            skill,
+                            answered[skill] ?? skillScale.defaultValue,
+                        ]),
+                    ),
+                },
             ];
         }),
     ) as Skills;
@@ -72,7 +76,15 @@ export function teamScorer(
         .filter(({ key }) => key !== 'skillsSoft')
         .map(({ key, prefix, keys }) => ({
             key,
-            keys,
+            // Every skill any student answered, so each degree's competences count.
+            keys: [
+                ...new Set([
+                    ...keys,
+                    ...students.flatMap((student) =>
+                        Object.keys(student.skills[key]),
+                    ),
+                ]),
+            ],
             weight:
                 projectType === prefix
                     ? 2
@@ -115,7 +127,10 @@ export function teamScorer(
                 let best = 0;
                 for (const member of members) {
                     const values: Record<string, number> = member.skills[key];
-                    best = Math.max(best, values[skill]);
+                    best = Math.max(
+                        best,
+                        values[skill] ?? skillScale.defaultValue,
+                    );
                 }
                 value +=
                     weight *

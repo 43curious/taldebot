@@ -113,10 +113,14 @@ const filterUrl = (nextStatus: string) =>
                     Excel deskargatu
                 </a>
                 <a
-                    href={`/admin/teams/${pid}`}
+                    href={
+                        project.confirmed
+                            ? `/admin/teams/${pid}`
+                            : `/admin/teams/${pid}#formation-heading`
+                    }
                     class="teacher-button teacher-button-primary"
                 >
-                    Taldeak kudeatu →
+                    {project.confirmed ? 'Taldeak ikusi →' : 'Taldeak sortu →'}
                 </a>
             </div>
         </header>

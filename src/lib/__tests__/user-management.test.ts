@@ -211,3 +211,96 @@ it('protects self access and authored records, rejects teachers and rechecks a r
         await s.close();
     }
 });
+
+it('keeps self-registrations pending until a master approves them with chosen degrees', async () => {
+    const s = await setup();
+    try {
+        const {
+            requestAccount,
+            pendingAccountRequests,
+            approveAccountRequest,
+            rejectAccountRequest,
+        } = await import('../accountRequests');
+        const request = {
+            fullName: 'Miren Irakaslea',
+            email: 'miren@example.com',
+            username: 'miren',
+            password: 'luzea-den-pasahitza',
+        };
+        const { id, notify } = await requestAccount(s.db, request);
+        expect(notify).toEqual([]);
+        // Nothing to sign in with yet, and the name stays reserved.
+        expect(
+            await s.db.query.users.findFirst({
+                where: eq(schema.users.username, 'miren'),
+            }),
+        ).toBeUndefined();
+        await expect(
+            requestAccount(s.db, { ...request, username: 'MIREN' }),
+        ).rejects.toThrow('hartuta');
+        await expect(
+            requestAccount(s.db, { ...request, username: 'master' }),
+        ).rejects.toThrow('hartuta');
+        await expect(
+            requestAccount(s.db, {
+                ...request,
+                username: 'x',
+                password: 'short',
+            }),
+        ).rejects.toThrow();
+        const pending = await pendingAccountRequests(s.db, s.access);
+        expect(pending).toHaveLength(1);
+        expect(pending[0]).not.toHaveProperty('hashedPassword');
+
+        const teacher = await teachingAccess(s.db, {
+            id: await createUser(s.db, s.access, {
+                ...input,
+                password: 'test-password',
+            }),
+            role: 'admin',
+        });
+        await expect(
+            approveAccountRequest(s.db, teacher, id, { role: 'admin' }),
+        ).rejects.toMatchObject({ status: 403 });
+
+        const userId = await approveAccountRequest(s.db, s.access, id, {
+            role: 'admin',
+            degreeIds: [s.degree.id],
+        });
+        const account = (await s.db.query.users.findFirst({
+            where: eq(schema.users.id, userId),
+        }))!;
+        expect(
+            await verifyPassword(request.password, account.hashedPassword),
+        ).toBe(true);
+        expect((await teachingAccess(s.db, account)).degreeIds).toEqual(
+            new Set([s.degree.id]),
+        );
+        const decided = await s.db.query.accountRequests.findFirst();
+        expect(decided).toMatchObject({
+            outcome: 'approved',
+            userId,
+            hashedPassword: null,
+        });
+        await expect(
+            rejectAccountRequest(s.db, s.access, id),
+        ).rejects.toMatchObject({ status: 409 });
+        expect(await pendingAccountRequests(s.db, s.access)).toEqual([]);
+
+        const second = await requestAccount(s.db, {
+            ...request,
+            username: 'jon',
+        });
+        await s.db
+            .update(schema.users)
+            .set({ email: 'admin@example.com' })
+            .where(eq(schema.users.id, s.master.id));
+        await rejectAccountRequest(s.db, s.access, second.id);
+        expect(
+            (await requestAccount(s.db, { ...request, username: 'ane' }))
+                .notify,
+        ).toEqual(['admin@example.com']);
+    } finally {
+        await s.close();
+    }
+});

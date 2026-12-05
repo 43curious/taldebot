@@ -6,6 +6,8 @@ import { standardQuestions } from '../questionnaires';
 import { reflectionQuestions } from '../reflectionQuestionnaire';
 import { sandboxAnswers } from '../sandboxAnswers';
 import { sandboxStudents, seedSandbox } from '../sandbox';
+import { loadDashboard } from '../projectData';
+import { dashboardCard } from '../dashboardCards';
 import { validateSurveyAnswers } from '../surveyCollections';
 import { testDatabase } from './testDatabase';
 
@@ -62,30 +64,44 @@ it('simulates answers that pass validation for every default questionnaire', () 
     expect(alone.overall_peers_note).toEqual({});
 });
 
-it('seeds a class and a project finished from team survey to evaluation', async () => {
+it('seeds one project per dashboard status, each opening its own view', async () => {
     const [teacher] = await sandbox.db
         .insert(schema.users)
         .values({ username: 'irakaslea', hashedPassword: 'x', role: 'master' })
         .returning();
     await seedSandbox(sandbox.db, teacher.id);
-    const [project] = await sandbox.db.query.projects.findMany();
-    const surveys = await sandbox.db.query.surveyCollections.findMany();
-    expect(project.name).toBe('Dokumental laburra');
-    expect(surveys.map((survey) => survey.kind)).toEqual([
-        'preparation',
-        'reflection',
-    ]);
-    // Every student answered both the team survey and the evaluation.
-    for (const survey of surveys)
-        expect(
-            await sandbox.db.query.surveyResponses.findMany({
-                where: (row, { eq }) => eq(row.surveyId, survey.id),
-            }),
-        ).toHaveLength(sandboxStudents.length);
-    expect(await sandbox.db.query.confirmedAssignments.findMany()).toHaveLength(
-        1,
-    );
-    expect(project.surveySettings?.activeSurveyId).toBe(surveys[1].id);
+    const cards = (await loadDashboard(sandbox.db)).map(dashboardCard);
+    const byName = Object.fromEntries(cards.map((card) => [card.name, card]));
+    expect(
+        Object.fromEntries(cards.map((card) => [card.name, card.stage])),
+    ).toEqual({
+        'Film laburra': 'grouping',
+        Podcasta: 'grouping',
+        Bideoklipa: 'grouped',
+        Iragarkia: 'evaluating',
+        'Dokumental laburra': 'evaluated',
+        'Irrati-saioa': 'archived',
+    });
+    expect(byName['Film laburra']).toMatchObject({
+        view: 'active',
+        href: `/admin/monitor/${byName['Film laburra'].id}`,
+        completedStudents: 8,
+        totalStudents: sandboxStudents.length,
+    });
+    // Only a fully answered survey offers to form the teams.
+    expect(byName['Film laburra'].surveyComplete).toBe(false);
+    expect(byName.Podcasta.surveyComplete).toBe(true);
+    expect(byName.Bideoklipa.href).toBe(`/admin/teams/${byName.Bideoklipa.id}`);
+    expect(byName.Iragarkia).toMatchObject({
+        view: 'evaluation',
+        completedStudents: 7,
+    });
+    // Both evaluations open the survey page; it shows progress or results.
+    for (const name of ['Iragarkia', 'Dokumental laburra'])
+        expect(byName[name].href).toBe(
+            `/admin/surveys/${byName[name].active!.survey.id}`,
+        );
+    expect(byName['Irrati-saioa'].view).toBe('archived');
     // Nothing reached the main database.
     expect(await main.db.query.projects.findMany()).toEqual([]);
 });

@@ -57,63 +57,67 @@ async function setup() {
     return { db, master, teacher, media, arts, own, other, run };
 }
 
-it('checks access inside each action, whatever the page sends', async () => {
-    const { db, teacher, arts, own, other, run } = await setup();
-    await expect(
-        run(teacher, 'degree', { name: 'Engineering' }),
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(
-        run(teacher, 'class', { name: 'New', year: 2, degreeId: arts.id }),
-    ).rejects.toMatchObject({ status: 403 });
-    // Moving an own class into a degree the teacher lacks is refused too.
-    await expect(
-        run(teacher, 'save-class', {
-            id: own.id,
-            name: 'Own',
-            year: 1,
-            degreeId: arts.id,
-        }),
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(
-        run(teacher, 'delete-class', { id: other.id }),
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(
-        run(teacher, 'import', { classId: other.id, csv: 'Ane' }),
-    ).rejects.toMatchObject({ status: 403 });
+it('lets only administrators change degrees, classes and rosters', async () => {
+    const { db, teacher, media, own, run } = await setup();
+    for (const [action, values] of [
+        ['degree', { name: 'Engineering' }],
+        ['class', { name: 'New', year: 2, degreeId: media.id }],
+        ['save-class', { id: own.id, name: 'Renamed', year: 1 }],
+        ['delete-class', { id: own.id }],
+        ['import', { classId: own.id, csv: 'Ane' }],
+        ['add-student', { classId: own.id, name: 'Ane' }],
+    ] as const)
+        await expect(run(teacher, action, values)).rejects.toMatchObject({
+            status: 403,
+        });
     expect(await db.query.classes.findMany()).toHaveLength(2);
     expect(await db.query.classMembers.findMany()).toHaveLength(0);
 });
 
 it('imports a roster, skips repeats and keeps notes with their author', async () => {
-    const { db, master, teacher, own, run } = await setup();
+    const { db, master, teacher, own, other, run } = await setup();
     await expect(
-        run(teacher, 'import', { classId: own.id, csv: 'Ane\nIker' }),
+        run(master, 'import', { classId: own.id, csv: 'Ane\nIker' }),
     ).resolves.toEqual({ message: '2 ikasle inportatu dira.' });
     await expect(
-        run(teacher, 'add-student', { classId: own.id, name: 'Ane' }),
+        run(master, 'add-student', { classId: own.id, name: 'Ane' }),
     ).rejects.toThrow('dagoeneko');
-    const [ane] = await db.query.classMembers.findMany({
-        where: (row, { eq }) => eq(row.name, 'Ane'),
+    const [ane, iker] = await db.query.classMembers.findMany({
+        orderBy: (row, { asc }) => asc(row.name),
     });
-    const edit = (notes: string) => ({
-        classId: own.id,
-        id: ane.id,
-        name: 'Ane',
+    const note = (id: number, notes: string, classId = own.id) => ({
+        classId,
+        id,
         notes,
     });
-    await run(master, 'save-student', edit('Master note'));
+    // Teachers may write their own private note, but not edit the student.
     await expect(
-        run(teacher, 'save-student', edit('Overwrite')),
+        run(teacher, 'save-student', {
+            classId: own.id,
+            id: ane.id,
+            name: 'X',
+        }),
     ).rejects.toMatchObject({ status: 403 });
-    const saved = await db.query.classMembers.findFirst({
-        where: (row, { eq }) => eq(row.id, ane.id),
+    await run(teacher, 'save-notes', note(iker.id, 'Teacher note'));
+    await run(master, 'save-notes', note(ane.id, 'Master note'));
+    await expect(
+        run(teacher, 'save-notes', note(ane.id, 'Overwrite')),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+        run(teacher, 'save-notes', note(iker.id, 'Elsewhere', other.id)),
+    ).rejects.toMatchObject({ status: 403 });
+    const saved = await db.query.classMembers.findMany({
+        orderBy: (row, { asc }) => asc(row.name),
     });
-    expect(saved?.notes).toBe('Master note');
+    expect(saved.map((row) => [row.notes, row.notesAuthorId])).toEqual([
+        ['Master note', master.id],
+        ['Teacher note', teacher.id],
+    ]);
 });
 
 it('returns a created class so the page can open it', async () => {
-    const { teacher, media, run } = await setup();
-    const result = await run(teacher, 'class', {
+    const { master, media, run } = await setup();
+    const result = await run(master, 'class', {
         name: 'Second year',
         year: 2,
         degreeId: media.id,
@@ -122,4 +126,56 @@ it('returns a created class so the page can open it', async () => {
         message: 'Klasea sortu da.',
         classId: expect.any(Number),
     });
+});
+
+it('accepts only the specialties a degree defines for the class year', async () => {
+    const { db, master, media, run } = await setup();
+    await run(master, 'save-degree', {
+        id: media.id,
+        name: 'Media',
+        specialties: 'Sormena: 3, 4\nDigitala: 3, 4',
+    });
+    const { classId: third } = await run(master, 'class', {
+        name: 'Third',
+        year: 3,
+        degreeId: media.id,
+    });
+    await run(master, 'import', { classId: third!, csv: 'Ane' });
+    const [ane] = await db.query.classMembers.findMany({
+        where: (row, { eq }) => eq(row.classId, third!),
+    });
+    const save = (division: string, classId = third!) =>
+        run(master, 'save-student', {
+            classId,
+            id: ane.id,
+            name: 'Ane',
+            division,
+        });
+    await save('digitala');
+    await expect(save('haur-hezkuntza')).rejects.toThrow('Espezialitate');
+    expect(
+        (
+            await db.query.classMembers.findFirst({
+                where: (row, { eq }) => eq(row.id, ane.id),
+            })
+        )?.division,
+    ).toBe('digitala');
+    // First-year classes of the same degree have none to offer.
+    const { classId: first } = await run(master, 'class', {
+        name: 'First',
+        year: 1,
+        degreeId: media.id,
+    });
+    await run(master, 'import', { classId: first!, csv: 'Iker' });
+    const [iker] = await db.query.classMembers.findMany({
+        where: (row, { eq }) => eq(row.classId, first!),
+    });
+    await expect(
+        run(master, 'save-student', {
+            classId: first!,
+            id: iker.id,
+            name: 'Iker',
+            division: 'sormena',
+        }),
+    ).rejects.toThrow('Espezialitate');
 });

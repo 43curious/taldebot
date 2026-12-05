@@ -137,7 +137,7 @@ export async function saveQuestionnaire(
 export const audienceSchema = z.object({
     classId: positiveId,
     groupIds: z.array(positiveId).max(100).default([]),
-    division: z.enum(['sormena', 'digitala']).optional(),
+    division: z.string().trim().min(1).max(60).optional(),
 });
 /** Survey titles are shown at display size on the landing page. */
 export const surveyTitleMaxLength = 40;

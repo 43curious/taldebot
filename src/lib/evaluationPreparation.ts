@@ -8,7 +8,7 @@ import {
     students,
 } from '../../db/schema';
 import type { DataSession } from './studentIdentity';
-import { standardQuestions } from './questionnaires';
+import { projectDefaultQuestions } from './degreeCompetences';
 import { evaluationScore } from './moduleEvaluation';
 import { skillGroups } from './skills';
 import type { ReflectionAssignment } from './reflectionQuestionnaire';
@@ -19,6 +19,7 @@ export async function preparationQuestions(
     store: DataSession,
     project: {
         id: number;
+        audienceSnapshot: { classId: number } | null;
         surveySettings: Pick<
             ProjectSurveySettings,
             'evaluationOnly' | 'preparationQuestions'
@@ -42,7 +43,7 @@ export async function preparationQuestions(
     return (
         version?.questions ??
         project.surveySettings?.preparationQuestions ??
-        standardQuestions()
+        (await projectDefaultQuestions(store, project))
     );
 }
 

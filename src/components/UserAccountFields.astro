@@ -13,28 +13,35 @@ interface Props {
     allClasses: (typeof classes.$inferSelect)[];
     creating?: boolean;
     self?: boolean;
+    /** Only role and responsibilities, e.g. when approving a requested account. */
+    grantsOnly?: boolean;
 }
-const { account, allDegrees, allClasses, creating, self } = Astro.props;
+const { account, allDegrees, allClasses, creating, self, grantsOnly } =
+    Astro.props;
 ---
 
 <div class="grid gap-4 sm:grid-cols-2">
-    <label class="teacher-label">
-        Erabiltzailea
-        <input
-            name="username"
-            required
-            autocomplete="off"
-            value={account.username}
-        />
-    </label>
-    <label class="teacher-label">
-        Izen-abizenak
-        <input name="fullName" value={account.fullName} />
-    </label>
-    <label class="teacher-label">
-        Emaila
-        <input name="email" type="email" value={account.email} />
-    </label>
+    {!grantsOnly && (
+        <>
+            <label class="teacher-label">
+                Erabiltzailea
+                <input
+                    name="username"
+                    required
+                    autocomplete="off"
+                    value={account.username}
+                />
+            </label>
+            <label class="teacher-label">
+                Izen-abizenak
+                <input name="fullName" value={account.fullName} />
+            </label>
+            <label class="teacher-label">
+                Emaila
+                <input name="email" type="email" value={account.email} />
+            </label>
+        </>
+    )}
     <label class="teacher-label">
         Rola
         {self && <input type="hidden" name="role" value="master" />}

@@ -23,6 +23,8 @@ Ireki garapen-zerbitzariak adierazitako tokiko helbidea eta erabili **Admin Sarb
 
 `TURSO_CONNECTION_URL` konfiguratuta badago, aplikazioak urruneko datu-basea erabiltzen du, garapen moduan ere. `db:migrate -- --local` komandoak ez du datu-base hori eguneratzen. Eskema berria erabiltzen duen kodea abiarazi aurretik, egiaztatu aplikazioak erabiltzen duen helburua eta aplikatu falta diren migrazioak helburu horretan, babeskopia egin ondoren.
 
+`0012_account_requests_and_degree_profiles.sql` migrazioak kontu-eskaeren taula eta graduen espezialitate eta gaitasun zerrendak gehitzen ditu; aplikatu kode hau zabaldu aurretik. Lehendik dauden graduek espezialitate-zerrenda hutsa dute: ikasleek dagoeneko dituzten espezialitateak ikusten jarraitzen dute, baina berriak esleitzeko administratzaileak zerrenda bete behar du (adibidez `Sormena: 3, 4`). `0013_team_changes.sql` migrazioak taldeen arteko eskuzko trukeen historia gehitzen du, eta `0014_team_change_undo.sql`-k trukeak desegiteko eremuak.
+
 Adibidez, `0009_project_survey_phases.sql` migrazioa urruneko datu-basean falta bada, loginak funtziona dezake baina dashboardak 500 eman. `survey_settings` irakurtzean JSON errore bat ere ager daiteke, zutabea oraindik ez dagoelako. Ez aldatu proiektuen erregistroak edo kredentzialak: eguneratu eskema dagokion datu-basean. Ikusi beheko argitalpenaren mugak urruneko migrazioetarako.
 
 ## Fikziozko datuak
@@ -35,7 +37,7 @@ Komandoak aukerako demo bat sortzen du, migrazioak aplikatu ondoren. Lehendik da
 
 ## Proba modua
 
-Garapen-zerbitzarian (`npm run dev`), alboko menuko **Proba modua** botoiak irakaslearen saioa proba-datu-base batera eramaten du: `sqlite.sandbox.db` (aldatzeko, `SANDBOX_DATABASE_URL`, beti `file:`). Datu-base nagusia ez da ukitzen. Lehen aldian, fikziozko gradu, klase eta 12 ikasle sortzen dira, eta saioko irakasleak master baimena du bertan. **Dokumental laburra** proiektua ere sortzen da, urrats guztiak eginda: taldeak osatzeko inkesta erantzunda, taldeak osatu eta berretsita, eta balorazioa erantzunda, emaitzak irakurtzeko prest. Goiko eskuineko etiketak modua erakusten du; **Berrezarri** aukerak proba-datu guztiak ezabatzen ditu, eta **Irten** aukerak datu-base nagusira itzultzen zaitu.
+Garapen-zerbitzarian (`npm run dev`), alboko menuko **Proba modua** botoiak irakaslearen saioa proba-datu-base batera eramaten du: `sqlite.sandbox.db` (aldatzeko, `SANDBOX_DATABASE_URL`, beti `file:`). Datu-base nagusia ez da ukitzen. Lehen aldian, fikziozko gradu, klase eta 12 ikasle sortzen dira, eta saioko irakasleak master baimena du bertan. Arbeleko egoera bakoitzeko proiektu bat ere sortzen da: **Film laburra** (taldekatzen, 12tik 8k erantzunda), **Podcasta** (taldekatzen, inkesta osatuta, taldeak sortzeko prest), **Bideoklipa** (taldekatuta), **Iragarkia** (baloratzen, 12tik 7k erantzunda), **Dokumental laburra** (baloratuta, dena erantzunda) eta **Irrati-saioa** (artxibatuta). Goiko eskuineko etiketak modua erakusten du; **Berrezarri** aukerak proba-datu guztiak ezabatzen ditu, eta **Irten** aukerak datu-base nagusira itzultzen zaitu.
 
 Prozesu osoa proba daiteke: proiektua sortu, galderak gorde, taldeak osatu eta berretsi, balorazioa hasi, emaitzak irakurri eta esportatu. Inkesta ireki baten orrian, **Proba-ikasleak** atalak bi aukera ditu:
 

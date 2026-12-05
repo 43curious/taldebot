@@ -22,6 +22,9 @@ const groups = await db
     .from(classes)
     .leftJoin(degrees, eq(classes.degreeId, degrees.id))
     .where(classFilter(access));
+const degreeRows = await db.query.degrees.findMany({
+    columns: { id: true, specialties: true },
+});
 const members = await db.query.classMembers.findMany({
     where: inArray(
         classMembers.classId,
@@ -78,11 +81,36 @@ const degreeOptions = [
 ];
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { classOptionLabel } from '../../lib/classSelection';
-const initialSpecialty =
-    initialClass &&
-    ['sormena', 'digitala'].includes(Astro.url.searchParams.get('group') || '')
-        ? Astro.url.searchParams.get('group')
-        : null;
+import { specialtyLabel } from '../../lib/specialties';
+// Offer a specialty only in classes whose roster actually uses it.
+const specialties = [
+    ...new Set(roster.flatMap((member) => member.division ?? [])),
+].map((key) => {
+    const classIds = [
+        ...new Set(
+            roster
+                .filter((member) => member.division === key)
+                .map((member) => member.classId),
+        ),
+    ];
+    const degreeId = groups.find((group) =>
+        classIds.includes(group.id),
+    )?.degreeId;
+    return {
+        value: key,
+        label: specialtyLabel(
+            key,
+            degreeRows.find((degree) => degree.id === degreeId)?.specialties,
+        ),
+        classes: classIds,
+    };
+});
+const initialSpecialty = specialties.find(
+    (specialty) =>
+        initialClass &&
+        specialty.classes.includes(initialClass.id) &&
+        specialty.value === Astro.url.searchParams.get('group'),
+)?.value;
 ---
 
 <AdminLayout title="Proiektu berria">
@@ -256,23 +284,24 @@ const initialSpecialty =
                                 Moduluko taldea
                                 <select id="roster-module-group">
                                     <option value="">Klase osoa</option>
-                                    <optgroup label="Espezialitatea">
-                                        <option
-                                            value="sormena"
-                                            selected={
-                                                initialSpecialty === 'sormena'
-                                            }
-                                        >
-                                            Sormena
-                                        </option>
-                                        <option
-                                            value="digitala"
-                                            selected={
-                                                initialSpecialty === 'digitala'
-                                            }
-                                        >
-                                            Digitala
-                                        </option>
+                                    <optgroup
+                                        label="Espezialitatea"
+                                        data-specialties
+                                    >
+                                        {specialties.map((specialty) => (
+                                            <option
+                                                value={specialty.value}
+                                                data-classes={JSON.stringify(
+                                                    specialty.classes,
+                                                )}
+                                                selected={
+                                                    initialSpecialty ===
+                                                    specialty.value
+                                                }
+                                            >
+                                                {specialty.label}
+                                            </option>
+                                        ))}
                                     </optgroup>
                                     <optgroup label="Moduluko taldeak">
                                         {moduleGroups.map((group) => (
@@ -596,8 +625,7 @@ const initialSpecialty =
                 (row) => {
                     const visible =
                         row.dataset.rosterClass === group.value &&
-                        (moduleGroup.value === 'sormena' ||
-                        moduleGroup.value === 'digitala'
+                        (moduleGroup.selectedOptions[0]?.dataset.classes
                             ? row.dataset.rosterDivision === moduleGroup.value
                             : !moduleGroup.value ||
                               JSON.parse(
@@ -628,12 +656,22 @@ const initialSpecialty =
         function filterGroups() {
             for (const option of moduleGroup.options)
                 if (option.value) {
-                    option.hidden = Boolean(
-                        option.dataset.class &&
-                        option.dataset.class !== group.value,
-                    );
+                    option.hidden = option.dataset.classes
+                        ? !JSON.parse(option.dataset.classes).includes(
+                              Number(group.value),
+                          )
+                        : Boolean(
+                              option.dataset.class &&
+                              option.dataset.class !== group.value,
+                          );
                     option.disabled = !group.value || option.hidden;
                 }
+            const specialtyGroup =
+                moduleGroup.querySelector<HTMLElement>('[data-specialties]');
+            if (specialtyGroup)
+                specialtyGroup.hidden = ![
+                    ...specialtyGroup.querySelectorAll('option'),
+                ].some((option) => !option.hidden);
         }
         function filterClasses() {
             group.disabled = !degree.value;

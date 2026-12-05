@@ -4,11 +4,17 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import AdminSectionNav from '../../components/AdminSectionNav.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import { db } from '../../lib/db';
-import { classes, degrees, classGroups } from '../../../db/schema';
-import { and, eq, inArray, isNull, asc } from 'drizzle-orm';
+import {
+    classes,
+    degrees,
+    classGroups,
+    classMembers,
+} from '../../../db/schema';
+import { and, eq, inArray, isNull, isNotNull, asc } from 'drizzle-orm';
 import { classFilter, projectFilter, isMaster } from '../../lib/access';
 import { selectClassScope } from '../../lib/classSelection';
 import { academicPeriod } from '../../lib/studentIdentity';
+import { specialtyLabel } from '../../lib/specialties';
 import {
     launchSurvey,
     surveyTitleMaxLength,
@@ -28,8 +34,7 @@ if (Astro.request.method === 'POST')
             classId: Number(submitted.get('classId')),
             versionId: Number(submitted.get('versionId')),
             groupIds: submitted.getAll('groupIds').map(Number),
-            division: (submitted.get('division') || undefined) as
-                'sormena' | 'digitala' | undefined,
+            division: String(submitted.get('division') || '') || undefined,
             projectId: submitted.get('projectId')
                 ? Number(submitted.get('projectId'))
                 : undefined,
@@ -64,7 +69,7 @@ const scope = selectClassScope(
     allClasses.map((row) => ({ ...row, studentCount: 0 })),
     Astro.url.searchParams,
 );
-const [groupOptions, surveys] = await Promise.all([
+const [groupOptions, surveys, specialtyRows] = await Promise.all([
     scope.selectedClass
         ? db.query.classGroups.findMany({
               where: and(
@@ -77,7 +82,35 @@ const [groupOptions, surveys] = await Promise.all([
         classId: scope.selectedClass?.id,
         all: Astro.url.searchParams.has('all'),
     }),
+    // Only classes with students in a specialty offer it as an audience.
+    scope.selectedClass
+        ? db
+              .selectDistinct({ division: classMembers.division })
+              .from(classMembers)
+              .where(
+                  and(
+                      eq(classMembers.classId, scope.selectedClass.id),
+                      isNotNull(classMembers.division),
+                  ),
+              )
+        : [],
 ]);
+const selectedDegree = allDegrees.find(
+    (degree) => degree.id === scope.selectedClass?.degreeId,
+);
+const specialties = specialtyRows.flatMap((row) =>
+    row.division
+        ? [
+              {
+                  key: row.division,
+                  label: specialtyLabel(
+                      row.division,
+                      selectedDegree?.specialties,
+                  ),
+              },
+          ]
+        : [],
+);
 const value = (key: string, fallback = '') =>
     String(submitted?.get(key) ?? fallback);
 ---
@@ -167,28 +200,25 @@ const value = (key: string, fallback = '') =>
                             </label>
                         </div>
                         <div class="grid gap-4 sm:grid-cols-2">
-                            <label class="teacher-label">
-                                Espezialitatea
-                                <select name="division">
-                                    <option value="">Guztiak</option>
-                                    <option
-                                        value="sormena"
-                                        selected={
-                                            value('division') === 'sormena'
-                                        }
-                                    >
-                                        Sormena
-                                    </option>
-                                    <option
-                                        value="digitala"
-                                        selected={
-                                            value('division') === 'digitala'
-                                        }
-                                    >
-                                        Digitala
-                                    </option>
-                                </select>
-                            </label>
+                            {specialties.length > 0 && (
+                                <label class="teacher-label">
+                                    Espezialitatea
+                                    <select name="division">
+                                        <option value="">Guztiak</option>
+                                        {specialties.map((specialty) => (
+                                            <option
+                                                value={specialty.key}
+                                                selected={
+                                                    value('division') ===
+                                                    specialty.key
+                                                }
+                                            >
+                                                {specialty.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
                             <label class="teacher-label">
                                 Ikasturtea
                                 <input

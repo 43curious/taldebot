@@ -4,7 +4,7 @@ import AdminLayout from '../../../../layouts/AdminLayout.astro';
 import QuestionnaireEditor from '../../../../components/QuestionnaireEditor';
 import { db } from '../../../../lib/db';
 import { projectQuestionContext } from '../../../../lib/projectQuestionnaires';
-import { standardQuestions } from '../../../../lib/questionnaires';
+import { projectDefaultQuestions } from '../../../../lib/degreeCompetences';
 import { moduleEvaluationQuestions } from '../../../../lib/moduleEvaluation';
 import { preparationQuestions } from '../../../../lib/evaluationPreparation';
 import {
@@ -62,7 +62,7 @@ const locked =
 const catalogue =
     phase === 'reflection'
         ? moduleEvaluationQuestions(await preparationQuestions(db, project))
-        : standardQuestions();
+        : await projectDefaultQuestions(db, project);
 const questions =
     phase === 'reflection'
         ? moduleEvaluationQuestions(

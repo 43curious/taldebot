@@ -7,6 +7,7 @@ import {
     confirmDraft,
     createManualDraft,
 } from '../../../lib/formation';
+import { swapTeamMembers, undoTeamChange } from '../../../lib/teamChanges';
 const allocationSchema = z.array(
     z.object({
         teamNumber: positiveId,
@@ -28,6 +29,18 @@ const schema = z.discriminatedUnion('action', [
         draftId: positiveId,
     }),
     z.object({
+        action: z.literal('swap'),
+        projectId: positiveId,
+        draftId: positiveId,
+        studentIds: z.tuple([positiveId, positiveId]),
+    }),
+    z.object({
+        action: z.literal('undo'),
+        projectId: positiveId,
+        draftId: positiveId,
+        changeId: positiveId,
+    }),
+    z.object({
         action: z.literal('adjust'),
         projectId: positiveId,
         draftId: positiveId,
@@ -47,20 +60,36 @@ export const POST: APIRoute = async ({ request, locals }) => {
                       input.numTeams,
                       input.allocation,
                   )
-                : input.action === 'confirm'
-                  ? await confirmDraft(
+                : input.action === 'undo'
+                  ? await undoTeamChange(
                         db,
                         locals.teacherAccess,
                         input.projectId,
                         input.draftId,
+                        input.changeId,
                     )
-                  : await adjustDraft(
-                        db,
-                        locals.teacherAccess,
-                        input.projectId,
-                        input.draftId,
-                        input.allocation,
-                    );
+                  : input.action === 'swap'
+                    ? await swapTeamMembers(
+                          db,
+                          locals.teacherAccess,
+                          input.projectId,
+                          input.draftId,
+                          ...input.studentIds,
+                      )
+                    : input.action === 'confirm'
+                      ? await confirmDraft(
+                            db,
+                            locals.teacherAccess,
+                            input.projectId,
+                            input.draftId,
+                        )
+                      : await adjustDraft(
+                            db,
+                            locals.teacherAccess,
+                            input.projectId,
+                            input.draftId,
+                            input.allocation,
+                        );
         return Response.json({ success: true, id: result.id });
     } catch (error) {
         return routeError(error);

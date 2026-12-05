@@ -11,6 +11,8 @@ import {
 import { standardQuestions } from '../questionnaires';
 import { validateSurveyAnswers } from '../surveyCollections';
 import { projectQuestionsSchema } from '../projectQuestionnaires';
+import * as XLSX from 'xlsx';
+import { evaluationWorkbook } from '../evaluationWorkbook';
 
 const preparation = standardQuestions().filter(
     (q) => q.key === 'technical_camera' || q.key === 'soft_listening',
@@ -261,4 +263,66 @@ it('keeps written comments private to the team, stores only written ones and lis
         { studentId: 2, answers: { overall_peers_note: { 1: 'Ondo.' } } },
     ]);
     expect(row['Jasotako iruzkinak']).toBe('Ikaslea 2 (#2): Ondo.');
+});
+
+it('exports one sheet per team with the matrix, its indices and the comments', () => {
+    const responses: Parameters<typeof moduleEvaluationSummary>[2] = [
+        {
+            studentId: 1,
+            answers: {
+                technical_camera: 7,
+                overall_self: 8,
+                overall_peers: { 2: 6, 3: null },
+                overall_self_note: 'Edizioa egin dut.',
+                overall_peers_note: { 2: 'Gidoia idatzi du.' },
+            },
+        },
+        { studentId: 2, answers: { overall_self: 9, overall_peers: { 1: 7 } } },
+    ];
+    const workbook = XLSX.read(
+        XLSX.write(
+            evaluationWorkbook(
+                moduleEvaluationSummary(snapshot, questions, responses),
+            ),
+            { type: 'buffer', bookType: 'xlsx' },
+        ),
+    );
+    expect(workbook.SheetNames).toEqual(['1. taldea', '2. taldea']);
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(
+        workbook.Sheets['1. taldea'],
+        { header: 1, defval: null },
+    );
+    const row = (label: string) => rows.find((cells) => cells[0] === label);
+    expect(rows[1]).toEqual([
+        '2/3 erantzun',
+        'Behin-behineko emaitzak',
+        null,
+        null,
+    ]);
+    // Rows are evaluators, columns recipients; unknown scores stay empty.
+    expect(row('Ikaslea 1')).toEqual(['Ikaslea 1', 8, 6, null]);
+    expect(row('Ikaslea 3 (erantzun gabe)')).toEqual([
+        'Ikaslea 3 (erantzun gabe)',
+        null,
+        null,
+        null,
+    ]);
+    expect(row('Ikaslearen koefizientea')).toEqual([
+        'Ikaslearen koefizientea',
+        7.5,
+        7.5,
+        null,
+    ]);
+    expect(row('Taldearen koefizientea')?.[1]).toBe(7.5);
+    const camera = preparation.find((q) => q.key === 'technical_camera')!;
+    expect(row(camera.label.eu)?.[1]).toBe('4 → 7');
+    expect(rows.slice(-2)).toEqual([
+        ['Ikaslea 1', 'Autoebaluazioa', 'Edizioa egin dut.', null],
+        ['Ikaslea 2', 'Ikaslea 1', 'Gidoia idatzi du.', null],
+    ]);
+    const lone = XLSX.utils.sheet_to_json<unknown[]>(
+        workbook.Sheets['2. taldea'],
+        { header: 1 },
+    );
+    expect(lone.at(-1)).toEqual(['Iruzkinik ez']);
 });

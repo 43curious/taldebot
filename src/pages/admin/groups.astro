@@ -1,5 +1,6 @@
 ---
 export const prerender = false;
+import { specialtyLabel } from '../../lib/specialties';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import ClassSelector from '../../components/ClassSelector.astro';
 import { db } from '../../lib/db';
@@ -185,11 +186,9 @@ const date = (value: string) => new Date(value).toLocaleString('eu-ES');
                                     )}
                                 </span>
                                 <span class="text-xs text-slate-500">
-                                    {member.division === 'sormena'
-                                        ? 'Sormena'
-                                        : member.division === 'digitala'
-                                          ? 'Digitala'
-                                          : 'Espezialitaterik gabe'}
+                                    {member.division
+                                        ? specialtyLabel(member.division)
+                                        : 'Espezialitaterik gabe'}
                                 </span>
                             </li>
                         ))}

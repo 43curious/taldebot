@@ -8,6 +8,7 @@ import { mainDatabase, runWithDatabase, type AppDatabase } from './db';
 import { InputError, projectSchema } from './input';
 import { confirmDraft, generateDraft } from './formation';
 import { createProject } from './projectOperations';
+import { archiveProject } from './projectLifecycle';
 import {
     activateProjectEvaluation,
     saveProjectQuestions,
@@ -101,8 +102,9 @@ async function prepareTeacher(box: Sandbox, teacherId: number) {
     box.teachers.add(teacherId);
 }
 
-// A fictional class, plus one project taken through every step: survey
-// answered, teams formed and confirmed, and the evaluation answered.
+// A fictional class and one project per dashboard status, so every card and
+// view can be tried: grouping (partly and fully answered), grouped,
+// evaluating, evaluated and archived.
 export async function seedSandbox(db: AppDatabase, teacherId: number) {
     const [degree] = await db
         .insert(schema.degrees)
@@ -123,45 +125,108 @@ export async function seedSandbox(db: AppDatabase, teacherId: number) {
         })),
     );
     const students = await db.query.studentRecords.findMany();
-    const project = await createProject(
-        db,
-        projectSchema.parse({
-            name: 'Dokumental laburra',
-            description:
-                'Proba-proiektu amaitua: inkesta, taldeak eta balorazioa erantzunda.',
-            adminEmail: 'irakaslea@example.com',
-            numTeams: '3',
-            projectType: 'balanced',
-            studentsJson: JSON.stringify(
-                students.map(({ id, name, email }) => ({
-                    name,
-                    email: email ?? '',
-                    studentRecordId: id,
-                })),
-            ),
-        }),
-        access,
+
+    /** Creates a project and opens its team survey. */
+    const startProject = async (name: string, description: string) => {
+        const project = await createProject(
+            db,
+            projectSchema.parse({
+                name,
+                description,
+                adminEmail: 'irakaslea@example.com',
+                numTeams: '3',
+                projectType: 'balanced',
+                studentsJson: JSON.stringify(
+                    students.map(({ id, name, email }) => ({
+                        name,
+                        email: email ?? '',
+                        studentRecordId: id,
+                    })),
+                ),
+            }),
+            access,
+        );
+        await saveProjectQuestions(db, access, {
+            projectId: project.id,
+            phase: 'preparation',
+            questions: standardQuestions(),
+        });
+        const prepared = await db.query.projects.findFirst({
+            where: eq(schema.projects.id, project.id),
+        });
+        return {
+            id: project.id,
+            surveyId: prepared!.surveySettings!.activeSurveyId!,
+        };
+    };
+    /** Answers the team survey and confirms survey-informed teams. */
+    const groupProject = async (project: { id: number; surveyId: number }) => {
+        await simulateResponses(db, access, project.surveyId);
+        const draft = await generateDraft(db, access, project.id, 'v2', {
+            method: 'survey',
+            numTeams: 3,
+        });
+        await confirmDraft(db, access, project.id, draft.id);
+    };
+
+    // Taldekatzen: the team survey is open and some students have answered.
+    const grouping = await startProject(
+        'Film laburra',
+        'Proba: taldeak osatzeko inkesta irekita, ikasle batzuk falta dira.',
     );
-    await saveProjectQuestions(db, access, {
-        projectId: project.id,
-        phase: 'preparation',
-        questions: standardQuestions(),
-    });
-    const prepared = await db.query.projects.findFirst({
-        where: eq(schema.projects.id, project.id),
-    });
+    await simulateResponses(db, access, grouping.surveyId, 8);
+
+    // Taldekatzen, survey complete: the card offers to form the teams.
+    const ready = await startProject(
+        'Podcasta',
+        'Proba: inkesta osatuta, taldeak sortzeko prest.',
+    );
+    await simulateResponses(db, access, ready.surveyId);
+
+    // Taldekatuta: teams confirmed, evaluation not started.
+    const grouped = await startProject(
+        'Bideoklipa',
+        'Proba: taldeak osatu eta berretsita.',
+    );
+    await groupProject(grouped);
+
+    // Baloratzen: the evaluation is open and some students have answered.
+    const evaluating = await startProject(
+        'Iragarkia',
+        'Proba: balorazioa irekita, ikasle batzuk falta dira.',
+    );
+    await groupProject(evaluating);
     await simulateResponses(
         db,
         access,
-        prepared!.surveySettings!.activeSurveyId!,
+        await activateProjectEvaluation(db, access, evaluating.id),
+        7,
     );
-    const draft = await generateDraft(db, access, project.id, 'v2', {
-        method: 'survey',
-        numTeams: 3,
-    });
-    await confirmDraft(db, access, project.id, draft.id);
-    const evaluation = await activateProjectEvaluation(db, access, project.id);
-    await simulateResponses(db, access, evaluation);
+
+    // Baloratuta: every step answered.
+    const evaluated = await startProject(
+        'Dokumental laburra',
+        'Proba-proiektu amaitua: inkesta, taldeak eta balorazioa erantzunda.',
+    );
+    await groupProject(evaluated);
+    await simulateResponses(
+        db,
+        access,
+        await activateProjectEvaluation(db, access, evaluated.id),
+    );
+
+    // Artxibatuta: finished and archived, with all its data kept.
+    const archived = await startProject(
+        'Irrati-saioa',
+        'Proba: amaitutako proiektua, artxibatuta.',
+    );
+    await groupProject(archived);
+    await simulateResponses(
+        db,
+        access,
+        await activateProjectEvaluation(db, access, archived.id),
+    );
+    await archiveProject(db, access, archived.id);
 }
 
 /** Runs a whole request, rendering included, against the sandbox database. */
@@ -206,6 +271,8 @@ export async function simulateResponses(
     db: AppDatabase,
     access: TeacherAccess,
     surveyId: number,
+    /** Answer only this many pending students; all of them when omitted. */
+    limit = Infinity,
 ) {
     if (!sandboxAvailable) throw new InputError('Proba modua ez dago.', 404);
     const { survey, audience, version } = await requireSurvey(
@@ -235,6 +302,7 @@ export async function simulateResponses(
     const everyone = audience.map((person) => person.studentId);
     let count = 0;
     for (const person of audience) {
+        if (count >= limit) break;
         if (answered.has(person.studentId)) continue;
         const peers =
             survey.kind === 'reflection'
