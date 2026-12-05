@@ -5,7 +5,14 @@ import { rm } from 'node:fs/promises';
 import * as schema from '../../db/schema';
 import { signedInTeacher, type TeacherAccess } from './access';
 import { mainDatabase, runWithDatabase, type AppDatabase } from './db';
-import { InputError } from './input';
+import { InputError, projectSchema } from './input';
+import { confirmDraft, generateDraft } from './formation';
+import { createProject } from './projectOperations';
+import {
+    activateProjectEvaluation,
+    saveProjectQuestions,
+} from './projectQuestionnaires';
+import { standardQuestions } from './questionnaireDefaults';
 import { measuredClient } from './requestMetrics';
 import { reflectionTeam } from './reflectionQuestionnaire';
 import { sandboxAnswers } from './sandboxAnswers';
@@ -61,7 +68,7 @@ function sandbox() {
 }
 
 // The signed-in teacher becomes a master of the sandbox under the same ID, so
-// sessions work unchanged. The first teacher also gets the fictional class.
+// sessions work unchanged. The first teacher also gets the seeded data.
 async function prepareTeacher(box: Sandbox, teacherId: number) {
     if (box.teachers.has(teacherId)) return;
     const user = await mainDatabase.query.users.findFirst({
@@ -82,27 +89,79 @@ async function prepareTeacher(box: Sandbox, teacherId: number) {
             target: schema.users.id,
             set: { username: user.username, role: 'master' },
         });
-    if (!(await db.query.degrees.findFirst())) {
-        const [degree] = await db
-            .insert(schema.degrees)
-            .values({ name: 'Proba-gradua' })
-            .returning();
-        const [group] = await db
-            .insert(schema.classes)
-            .values({ name: 'Proba-taldea', year: 1, degreeId: degree.id })
-            .returning();
-        const { access } = (await signedInTeacher(db, user.id))!;
-        await importStudents(
-            db,
-            access,
-            group.id,
-            sandboxStudents.map((name) => ({
-                name,
-                email: `${name.toLowerCase().replace(/ñ/g, 'n').replace(/\s+/g, '.')}@example.com`,
-            })),
-        );
-    }
+    if (!(await db.query.degrees.findFirst()))
+        try {
+            // Inside the scope, so helpers reading the shared db stay here.
+            await runWithDatabase(db, () => seedSandbox(db, user.id));
+        } catch (error) {
+            // Start from an empty sandbox again on the next request.
+            await resetSandbox();
+            throw error;
+        }
     box.teachers.add(teacherId);
+}
+
+// A fictional class, plus one project taken through every step: survey
+// answered, teams formed and confirmed, and the evaluation answered.
+export async function seedSandbox(db: AppDatabase, teacherId: number) {
+    const [degree] = await db
+        .insert(schema.degrees)
+        .values({ name: 'Proba-gradua' })
+        .returning();
+    const [group] = await db
+        .insert(schema.classes)
+        .values({ name: 'Proba-taldea', year: 1, degreeId: degree.id })
+        .returning();
+    const { access } = (await signedInTeacher(db, teacherId))!;
+    await importStudents(
+        db,
+        access,
+        group.id,
+        sandboxStudents.map((name) => ({
+            name,
+            email: `${name.toLowerCase().replace(/ñ/g, 'n').replace(/\s+/g, '.')}@example.com`,
+        })),
+    );
+    const students = await db.query.studentRecords.findMany();
+    const project = await createProject(
+        db,
+        projectSchema.parse({
+            name: 'Dokumental laburra',
+            description:
+                'Proba-proiektu amaitua: inkesta, taldeak eta balorazioa erantzunda.',
+            adminEmail: 'irakaslea@example.com',
+            numTeams: '3',
+            projectType: 'balanced',
+            studentsJson: JSON.stringify(
+                students.map(({ id, name, email }) => ({
+                    name,
+                    email: email ?? '',
+                    studentRecordId: id,
+                })),
+            ),
+        }),
+        access,
+    );
+    await saveProjectQuestions(db, access, {
+        projectId: project.id,
+        phase: 'preparation',
+        questions: standardQuestions(),
+    });
+    const prepared = await db.query.projects.findFirst({
+        where: eq(schema.projects.id, project.id),
+    });
+    await simulateResponses(
+        db,
+        access,
+        prepared!.surveySettings!.activeSurveyId!,
+    );
+    const draft = await generateDraft(db, access, project.id, 'v2', {
+        method: 'survey',
+        numTeams: 3,
+    });
+    await confirmDraft(db, access, project.id, draft.id);
+    const evaluation = await activateProjectEvaluation(db, access, project.id);
+    await simulateResponses(db, access, evaluation);
 }
 
 /** Runs a whole request, rendering included, against the sandbox database. */

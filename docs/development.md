@@ -35,7 +35,7 @@ Komandoak aukerako demo bat sortzen du, migrazioak aplikatu ondoren. Lehendik da
 
 ## Proba modua
 
-Garapen-zerbitzarian (`npm run dev`), alboko menuko **Proba modua** botoiak irakaslearen saioa proba-datu-base batera eramaten du: `sqlite.sandbox.db` (aldatzeko, `SANDBOX_DATABASE_URL`, beti `file:`). Datu-base nagusia ez da ukitzen. Lehen aldian, fikziozko gradu, klase eta 12 ikasle sortzen dira, eta saioko irakasleak master baimena du bertan. Goiko eskuineko etiketak modua erakusten du; **Berrezarri** aukerak proba-datu guztiak ezabatzen ditu, eta **Irten** aukerak datu-base nagusira itzultzen zaitu.
+Garapen-zerbitzarian (`npm run dev`), alboko menuko **Proba modua** botoiak irakaslearen saioa proba-datu-base batera eramaten du: `sqlite.sandbox.db` (aldatzeko, `SANDBOX_DATABASE_URL`, beti `file:`). Datu-base nagusia ez da ukitzen. Lehen aldian, fikziozko gradu, klase eta 12 ikasle sortzen dira, eta saioko irakasleak master baimena du bertan. **Dokumental laburra** proiektua ere sortzen da, urrats guztiak eginda: taldeak osatzeko inkesta erantzunda, taldeak osatu eta berretsita, eta balorazioa erantzunda, emaitzak irakurtzeko prest. Goiko eskuineko etiketak modua erakusten du; **Berrezarri** aukerak proba-datu guztiak ezabatzen ditu, eta **Irten** aukerak datu-base nagusira itzultzen zaitu.
 
 Prozesu osoa proba daiteke: proiektua sortu, galderak gorde, taldeak osatu eta berretsi, balorazioa hasi, emaitzak irakurri eta esportatu. Inkesta ireki baten orrian, **Proba-ikasleak** atalak bi aukera ditu:
 
