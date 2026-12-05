@@ -19,6 +19,7 @@ import {
     closeSurvey,
     projectSurveyTitle,
     surveyVisibility,
+    displayTitle,
 } from '../surveyCollections';
 import { loadStudentProfiles } from '../studentProfiles';
 import { saveKnowledge, issueUpdateRequest } from '../studentUpdates';
@@ -163,6 +164,17 @@ async function setup() {
         definition,
     };
 }
+it('shortens long landing titles at a word boundary', () => {
+    expect(displayTitle('Ikus-entzunezko proiektua 2026')).toBe(
+        'Ikus-entzunezko proiektua 2026',
+    );
+    expect(
+        displayTitle('Komunikazioaren soziologia: Taldekideentzako galdetegia'),
+    ).toBe('Komunikazioaren soziologia…');
+    // Exactly at the limit stays whole; a single long word is cut inside.
+    expect(displayTitle('a'.repeat(40))).toBe('a'.repeat(40));
+    expect(displayTitle('b'.repeat(45))).toBe(`${'b'.repeat(39)}…`);
+});
 it('reveals only the title of a survey that the current project code can open', async () => {
     const s = await setup();
     const [project] = await s.db
@@ -236,9 +248,9 @@ it('lists teacher-visible collections through the graph query without leaking re
         });
     expect((await visible()).map((row) => row.id)).toContain(id);
     f.clearQueryCount();
-    expect(await loadSurveyCards(s.db, access, { classId: s.classes[0].id })).toMatchObject([
-        { id, total: s.people.length, completed: 0 },
-    ]);
+    expect(
+        await loadSurveyCards(s.db, access, { classId: s.classes[0].id }),
+    ).toMatchObject([{ id, total: s.people.length, completed: 0 }]);
     expect(f.queryCount()).toBe(1);
     await s.db.insert(schema.questionnaireVersions).values({
         questionnaireId: s.definition.questionnaireId,

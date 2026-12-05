@@ -138,8 +138,23 @@ export const audienceSchema = z.object({
     groupIds: z.array(positiveId).max(100).default([]),
     division: z.enum(['sormena', 'digitala']).optional(),
 });
+/** Survey titles are shown at display size on the landing page. */
+export const surveyTitleMaxLength = 40;
+
+// Shortens a title at a word boundary for the landing page, covering titles
+// saved before the limit and project names used as titles.
+export function displayTitle(title: string, max = surveyTitleMaxLength) {
+    const text = title.trim().replace(/\s+/g, ' ');
+    const chars = Array.from(text);
+    if (chars.length <= max) return text;
+    const cut = chars.slice(0, max - 1).join('');
+    const space = cut.lastIndexOf(' ');
+    const words = space >= cut.length / 2 ? cut.slice(0, space) : cut;
+    return `${words.replace(/[\s,.;:–—-]+$/u, '')}…`;
+}
+
 export const launchSurveySchema = audienceSchema.extend({
-    name: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).max(surveyTitleMaxLength),
     versionId: positiveId,
     projectId: positiveId.optional(),
     academicPeriod: z
@@ -753,10 +768,11 @@ export async function projectSurveyTitle(
         },
     });
     if (!project || isArchivedProject(project)) return undefined;
-    if (!project.surveySettings?.activeSurveyId) return project.name;
+    if (!project.surveySettings?.activeSurveyId)
+        return displayTitle(project.name);
     try {
         const { survey } = await requireCodeProjectSurvey(store, project);
-        return survey.name;
+        return displayTitle(survey.name);
     } catch (error) {
         if (!(error instanceof InputError)) throw error;
     }

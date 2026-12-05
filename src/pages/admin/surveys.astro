@@ -9,7 +9,10 @@ import { and, eq, inArray, isNull, asc } from 'drizzle-orm';
 import { classFilter, projectFilter, isMaster } from '../../lib/access';
 import { selectClassScope } from '../../lib/classSelection';
 import { academicPeriod } from '../../lib/studentIdentity';
-import { launchSurvey } from '../../lib/surveyCollections';
+import {
+    launchSurvey,
+    surveyTitleMaxLength,
+} from '../../lib/surveyCollections';
 import {
     launchablePreparationVersions,
     loadSurveyCards,
@@ -132,9 +135,19 @@ const value = (key: string, fallback = '') =>
                                 <input
                                     name="name"
                                     required
-                                    maxlength="120"
+                                    maxlength={surveyTitleMaxLength}
+                                    aria-describedby="survey-name-hint"
                                     value={value('name')}
                                 />
+                                <!-- Read as the input's description, not its label. -->
+                                <span
+                                    id="survey-name-hint"
+                                    class="text-xs font-normal text-slate-500"
+                                    aria-hidden="true"
+                                >
+                                    Gehienez {surveyTitleMaxLength} karaktere.
+                                    Ikasleek hasierako orrian ikusiko dute.
+                                </span>
                             </label>
                             <label class="teacher-label">
                                 Galdera-sorta
