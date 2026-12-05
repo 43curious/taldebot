@@ -8,7 +8,7 @@ The fixed-width code row is now a six-column grid with five flexible fields and 
 
 ## Departure board
 
-The code is the flight code. While it is incomplete, the gate and status cells cycle through sample flights and small planes cross the page on fixed CSS lanes. A preparation code boards: the board shows its gate and **Ontziratzen**, and one visible plane lights up. An evaluation code departs: the board shows **Aireratuta** in orange, and every plane turns orange and accelerates off the page along its lane, as the team's journey has ended. The homepage and survey page show the project name for evaluations, not the teacher-facing collection name. An unknown code is cancelled. The preview endpoint returns only the survey title and whether the code opens an evaluation. Planes animate transforms only; with reduced motion they stay still and leave at once.
+The code is the flight code. While it is incomplete, the gate and status cells cycle through sample flights and small planes cross the page on fixed CSS lanes. A preparation code boards: the board shows its gate and **Ontziratzen**, and one visible plane lights up. An evaluation code departs: the board shows **Lurreratua** in orange, and every plane turns orange and accelerates off the page along its lane, as the team's journey has ended. The homepage and survey page show the project name for evaluations, not the teacher-facing collection name. An unknown code is cancelled. The preview endpoint returns only the survey title and whether the code opens an evaluation. Planes animate transforms only; with reduced motion they stay still and leave at once.
 
 ## Verification
 
