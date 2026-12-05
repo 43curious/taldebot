@@ -780,6 +780,17 @@ export async function projectSurveyTitle(
     store: DataSession,
     accessCode: string,
 ) {
+    return (await projectCodePreview(store, accessCode))?.title;
+}
+
+/**
+ * What the landing page may show for a code before the student enters: the
+ * survey title, and whether the code now opens the team evaluation.
+ */
+export async function projectCodePreview(
+    store: DataSession,
+    accessCode: string,
+): Promise<{ title: string; evaluation: boolean } | undefined> {
     if (!/^\d{4}[A-Z]$/.test(accessCode)) return undefined;
     const project = await store.query.projects.findFirst({
         where: eq(projects.accessCode, accessCode),
@@ -794,10 +805,13 @@ export async function projectSurveyTitle(
     });
     if (!project || isArchivedProject(project)) return undefined;
     if (!project.surveySettings?.activeSurveyId)
-        return displayTitle(project.name);
+        return { title: displayTitle(project.name), evaluation: false };
     try {
         const { survey } = await requireCodeProjectSurvey(store, project);
-        return displayTitle(survey.name);
+        return {
+            title: displayTitle(survey.name),
+            evaluation: survey.kind === 'reflection',
+        };
     } catch (error) {
         if (!(error instanceof InputError)) throw error;
     }

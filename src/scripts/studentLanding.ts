@@ -192,8 +192,16 @@ if (form) {
             '',
         );
     };
-    const dimPlanes = () =>
+    const sky = document.querySelector<HTMLElement>('.landing-sky')!;
+    const dimPlanes = () => {
+        sky.removeAttribute('data-landing');
         planes.forEach((plane) => plane.removeAttribute('data-lit'));
+    };
+    // An evaluation code ends the journey: every plane lands, the lit one too.
+    const landPlanes = () => {
+        lightPlane();
+        sky.setAttribute('data-landing', '');
+    };
     titleBrand.addEventListener('animationend', settleReel);
     titlePreview.addEventListener('animationend', settleReel);
 
@@ -223,6 +231,7 @@ if (form) {
     const previewTitle = async (code: string, signal: AbortSignal) => {
         let title = '';
         let found: boolean | undefined;
+        let evaluation = false;
         try {
             const response = await fetch(
                 `/api/student/survey-title?code=${code}`,
@@ -232,6 +241,7 @@ if (form) {
                 found = true;
                 const data = await response.json();
                 if (typeof data.title === 'string') title = data.title.trim();
+                evaluation = data.evaluation === true;
             } else if (response.status === 404) {
                 found = false;
             }
@@ -240,9 +250,14 @@ if (form) {
         }
         if (signal.aborted) return;
         showTitle(title || brand);
-        // The code is the flight code: a known survey is boarding, an unknown
-        // code is cancelled, and an unanswered lookup keeps the board cycling.
-        if (found) {
+        // The code is the flight code: a known survey is boarding, a team
+        // evaluation has landed, an unknown code is cancelled, and an
+        // unanswered lookup keeps the board cycling.
+        if (found && evaluation) {
+            board.landed(code);
+            landPlanes();
+        } else if (found) {
+            sky.removeAttribute('data-landing');
             board.boarding(code);
             lightPlane();
         } else if (found === false) {

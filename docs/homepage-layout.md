@@ -6,6 +6,10 @@ The fixed-width code row is now a six-column grid with five flexible fields and 
 
 `studentLanding.ts` retains uppercase normalization, whole-code paste (including separators), partial digit paste, forward focus, backspace correction, arrow navigation, invalid-code feedback, localized routing and language switching. Layout/validation requires no database calls. Both homepage routes remain prerendered in the production build.
 
+## Departure board
+
+The code is the flight code. While it is incomplete, the gate and status cells cycle through sample flights and small planes cross the page on fixed CSS lanes. A preparation code boards: the board shows its gate and **Ontziratzen**, and one visible plane lights up. An evaluation code lands: the board shows **Lurreratuta**, and every plane stops and glides down to a runway line at the foot of the page, as the team's journey has ended. An unknown code is cancelled. The preview endpoint returns only the survey title and whether the code opens an evaluation. Planes animate transforms only; with reduced motion they stay still and landing is immediate.
+
 ## Verification
 
 A Chromium browser checked both languages at 320, 390, 430 and 1280px. Code fields remained within the viewport, at least 44px tall and 40px wide, with no horizontal page overflow; the footer did not overlap the form. A 390×360 short viewport remained scrollable with usable controls. Functional checks covered invalid input, complete-code paste, lowercase-letter normalization, backspace correction, project routing, invalid-code feedback and switching language.

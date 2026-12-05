@@ -47,6 +47,7 @@ export const translations = {
                 boarding: 'Ontziratzen',
                 delayed: '+4 min',
                 cancelled: 'Bertan behera',
+                landed: 'Lurreratuta',
             },
         },
 
@@ -264,6 +265,7 @@ Agintzea baino, entzutea nahiago duen pertsona bazara, edo gogoak jaisten direne
                 boarding: 'Boarding',
                 delayed: '+4 min',
                 cancelled: 'Cancelled',
+                landed: 'Landed',
             },
         },
 

@@ -35,6 +35,7 @@ import {
     surveyRequestContext,
     launchSurvey,
     saveQuestionnaire,
+    projectCodePreview,
 } from '../surveyCollections';
 import { teacherSurveyContext, submitTeacherSurvey } from '../teacherSurvey';
 import {
@@ -686,6 +687,10 @@ it('uses the same project code for configurable preparation and confirmed-team e
         questions: preparation,
     });
     const before = await codeSurveyAudience(s.db, s.project.accessCode!);
+    // The landing page boards preparation codes and lands evaluation codes.
+    expect(
+        await projectCodePreview(s.db, s.project.accessCode!),
+    ).toMatchObject({ evaluation: false });
     const prepTarget = {
         accessCode: s.project.accessCode!,
         surveyId: before.survey.id,
@@ -740,6 +745,9 @@ it('uses the same project code for configurable preparation and confirmed-team e
     );
     const after = await codeSurveyAudience(s.db, s.project.accessCode!);
     expect(after.survey.kind).toBe('reflection');
+    expect(
+        await projectCodePreview(s.db, s.project.accessCode!),
+    ).toMatchObject({ evaluation: true });
     expect(after.completed).toEqual([]);
     expect(
         (await codeCollectionContext(s.db, { ...prepTarget, surveyId: id }))

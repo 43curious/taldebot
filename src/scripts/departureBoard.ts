@@ -14,6 +14,7 @@ export interface StatusLabels {
     boarding: string;
     delayed: string;
     cancelled: string;
+    landed: string;
 }
 
 const sampleGates: BoardItem<GateTone>[] = [
@@ -125,6 +126,11 @@ export function departureBoard(
         boarding(code: string) {
             gate.hold({ text: gateFor(code), tone: 'teal' });
             status.hold({ text: labels.boarding, tone: 'green' });
+        },
+        // An evaluation code: the flight is over and the team has arrived.
+        landed(code: string) {
+            gate.hold({ text: gateFor(code), tone: 'teal' });
+            status.hold({ text: labels.landed, tone: 'neutral' });
         },
         cancelled(code: string) {
             gate.hold({ text: gateFor(code), tone: 'slate' });
