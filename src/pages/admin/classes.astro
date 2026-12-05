@@ -3,7 +3,6 @@ export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import ClassWorkspaceHeader from '../../components/ClassWorkspaceHeader.astro';
 import StudentAssessmentCharts from '../../components/StudentAssessmentCharts.astro';
-import StudentSkillProgress from '../../components/StudentSkillProgress.astro';
 import { loadClassOptions, selectClassScope } from '../../lib/classSelection';
 import { studentProjectAssessments } from '../../lib/studentAssessmentHistory';
 import { studentSkillProgress } from '../../lib/studentSkillProgress';
@@ -1502,8 +1501,10 @@ const reportUrl = (studentId: number) => {
                                 Ikasleen zerrenda ↓
                             </a>
                         </div>
-                        <StudentSkillProgress evaluations={reportProgress} />
-                        <StudentAssessmentCharts history={reportHistory} />
+                        <StudentAssessmentCharts
+                            history={reportHistory}
+                            evaluations={reportProgress}
+                        />
                     </section>
                 )}
                 <div

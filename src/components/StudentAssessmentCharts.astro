@@ -2,9 +2,12 @@
 import type { ProjectSelfAssessment } from '../lib/studentAssessmentHistory';
 import { assessmentGroups } from '../lib/studentReport';
 import { skillScale } from '../lib/skills';
+import type { StudentSkillProgress } from '../lib/studentSkillProgress';
 
 interface Props {
     history: ProjectSelfAssessment[];
+    // End-of-project skills from each project's evaluation, drawn as points.
+    evaluations?: StudentSkillProgress[];
 }
 
 const dateFormat = new Intl.DateTimeFormat('eu-ES', { timeZone: 'UTC' });
@@ -29,6 +32,30 @@ const projects = assessments.map(({ groups, ...project }) => ({
     ),
 }));
 const request = Astro.url.searchParams;
+// Final scores keyed by project, then by skill key (e.g. "creativity").
+const finals = new Map(
+    (Astro.props.evaluations ?? []).flatMap(({ projectId, skills }) =>
+        projectId === null
+            ? []
+            : [
+                  [
+                      projectId,
+                      new Map(
+                          skills.map(({ key, final }) => [
+                              key.split('_')[1],
+                              final,
+                          ]),
+                      ),
+                  ] as const,
+              ],
+    ),
+);
+const hasEvaluations = finals.size > 0;
+// On by default; the form sends 0 before the checkbox's 1.
+const evaluationParam = request.getAll('evaluation');
+const showEvaluation =
+    hasEvaluations &&
+    (evaluationParam.length === 0 || evaluationParam.includes('1'));
 const inProject = request.get('view') !== 'history';
 const skill =
     skills.find(({ key }) => key === request.get('skill')) ??
@@ -45,12 +72,14 @@ const bars =
               label,
               date: undefined,
               score: project.scores.get(key) ?? null,
+              final: finals.get(project.id)?.get(key) ?? null,
           }))
         : skill
-          ? projects.map(({ name, date, scores }) => ({
+          ? projects.map(({ id, name, date, scores }) => ({
                 label: name,
                 date,
                 score: scores.get(skill.key) ?? null,
+                final: finals.get(id)?.get(skill.key) ?? null,
             }))
           : [];
 
@@ -64,11 +93,12 @@ if (project) selection.set('project', String(project.id));
 const viewUrl = (view: 'history' | 'project') => {
     const params = new URLSearchParams(selection);
     params.set('view', view);
+    if (hasEvaluations && !showEvaluation) params.set('evaluation', '0');
     return `?${params}#student-report`;
 };
 const selectName = inProject ? 'project' : 'skill';
 const hiddenFields = Array.from(selection).filter(
-    ([key]) => key !== selectName,
+    ([key]) => key !== selectName && key !== 'evaluation',
 );
 ---
 
@@ -134,6 +164,18 @@ const hiddenFields = Array.from(selection).filter(
                               ))}
                     </select>
                 </label>
+                {hasEvaluations && (
+                    <label class="flex min-h-11 items-center gap-2 text-sm text-slate-700">
+                        <input type="hidden" name="evaluation" value="0" />
+                        <input
+                            type="checkbox"
+                            name="evaluation"
+                            value="1"
+                            checked={showEvaluation}
+                        />
+                        Balorazioa erakutsi
+                    </label>
+                )}
                 <noscript>
                     <button type="submit" class="teacher-button">
                         Ikusi
@@ -181,9 +223,26 @@ const hiddenFields = Array.from(selection).filter(
                         tabindex={bars.length > 2 ? 0 : undefined}
                     >
                         <ol class="chart-bars" role="list">
-                            {bars.map(({ label, date, score }) => (
+                            {bars.map(({ label, date, score, final }) => (
                                 <li class="flex min-w-0 flex-col">
                                     <div class="chart-plot">
+                                        {showEvaluation && final !== null && (
+                                            <span
+                                                class="chart-point"
+                                                style={`bottom: ${(final / skillScale.max) * 100}%`}
+                                            >
+                                                <span class="chart-point-score text-xs font-semibold text-amber-800">
+                                                    <span class="sr-only">
+                                                        Balorazioa:{' '}
+                                                    </span>
+                                                    {final}
+                                                    <span class="sr-only">
+                                                        {' '}
+                                                        / {skillScale.max}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                        )}
                                         {score === null ? (
                                             <span class="pb-1 text-xs text-slate-500">
                                                 <span aria-hidden="true">
@@ -224,6 +283,18 @@ const hiddenFields = Array.from(selection).filter(
                         </ol>
                     </div>
                 </div>
+                {showEvaluation && (
+                    <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="legend-bar" aria-hidden="true" />
+                            Hasierako autoebaluazioa
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="legend-point" aria-hidden="true" />
+                            Proiektuaren balorazioa
+                        </span>
+                    </p>
+                )}
             </figure>
         </div>
     ) : (
@@ -235,12 +306,13 @@ const hiddenFields = Array.from(selection).filter(
 
 <script>
     document.addEventListener('change', (event) => {
-        const select = event.target;
+        const control = event.target;
         if (
-            select instanceof HTMLSelectElement &&
-            select.form?.classList.contains('assessment-selection')
+            (control instanceof HTMLSelectElement ||
+                control instanceof HTMLInputElement) &&
+            control.form?.classList.contains('assessment-selection')
         )
-            select.form.requestSubmit();
+            control.form.requestSubmit();
     });
 </script>
 
@@ -275,6 +347,8 @@ const hiddenFields = Array.from(selection).filter(
         grid-auto-flow: column;
         grid-auto-columns: minmax(4.25rem, 1fr);
         padding-block: var(--score-space) 0.25rem;
+        /* Room for the last evaluation score beside its bar. */
+        padding-inline-end: 1.25rem;
     }
     .assessment-chart .chart-plot {
         position: relative;
@@ -302,6 +376,50 @@ const hiddenFields = Array.from(selection).filter(
         width: 100%;
         padding-bottom: 0.125rem;
         text-align: center;
+    }
+
+    /* The evaluation's end score, over the start bar. */
+    .assessment-chart .chart-point {
+        position: absolute;
+        left: 50%;
+        z-index: 1;
+        width: 0.75rem;
+        height: 0.75rem;
+        border: 2px solid white;
+        border-radius: 999px;
+        background: #b45309;
+        transform: translate(-50%, 50%);
+        box-shadow: 0 0 0 1px #b45309;
+    }
+    /* Beside the bar, so it stays readable over or above it. */
+    .assessment-chart .chart-point-score {
+        position: absolute;
+        left: calc(100% + 0.75rem);
+        top: 50%;
+        padding: 0.125rem 0.25rem;
+        border-radius: 0.25rem;
+        background: white;
+        transform: translateY(-50%);
+        line-height: 1;
+    }
+    .assessment-chart .legend-bar {
+        width: 0.625rem;
+        height: 0.75rem;
+        border-radius: 0.125rem 0.125rem 0 0;
+        background: #0f766e;
+    }
+    .assessment-chart .legend-point {
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 999px;
+        background: #b45309;
+    }
+    .assessment-selection input[type='checkbox'] {
+        width: 1rem;
+        height: 1rem;
+        min-height: 1rem;
+        padding: 0;
+        accent-color: #0f766e;
     }
 
     .assessment-chart-project .chart-bars {

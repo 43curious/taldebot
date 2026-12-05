@@ -42,6 +42,7 @@ export async function studentSkillProgress(
         return [
             {
                 surveyId: survey.id,
+                projectId: survey.originProjectId,
                 teamNumber: team!.teamNumber,
                 name: survey.projectName || survey.name,
                 submittedAt: response.submittedAt,
