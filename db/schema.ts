@@ -49,24 +49,28 @@ export const classes = sqliteTable(
     ],
 );
 
-export const studentRecords = sqliteTable('student_records', {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    name: text('name').notNull(),
-    email: text('email'),
-    termTimeTown: text('term_time_town'),
-    termTimeTownSource: text('term_time_town_source')
-        .$type<'unknown' | 'roster' | 'teacher'>()
-        .notNull()
-        .default('unknown'),
-    termTimeTownUpdatedAt: text('term_time_town_updated_at'),
-    createdBy: integer('created_by').references(() => users.id, {
-        onDelete: 'set null',
-    }),
-    needsReview: integer('needs_review', { mode: 'boolean' })
-        .notNull()
-        .default(false),
-    createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
-});
+export const studentRecords = sqliteTable(
+    'student_records',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        name: text('name').notNull(),
+        email: text('email'),
+        termTimeTown: text('term_time_town'),
+        termTimeTownSource: text('term_time_town_source')
+            .$type<'unknown' | 'roster' | 'teacher'>()
+            .notNull()
+            .default('unknown'),
+        termTimeTownUpdatedAt: text('term_time_town_updated_at'),
+        createdBy: integer('created_by').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        needsReview: integer('needs_review', { mode: 'boolean' })
+            .notNull()
+            .default(false),
+        createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+    },
+    (table) => [index('student_records_created_by').on(table.createdBy)],
+);
 
 export const studentEmails = sqliteTable(
     'student_emails',
@@ -85,66 +89,77 @@ export const studentEmails = sqliteTable(
     ],
 );
 
-export const classMembers = sqliteTable('class_members', {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    studentRecordId: integer('student_record_id').references(
-        () => studentRecords.id,
-        { onDelete: 'restrict' },
-    ),
-    notesAuthorId: integer('notes_author_id').references(() => users.id, {
-        onDelete: 'set null',
-    }),
-    classId: integer('class_id')
-        .notNull()
-        .references(() => classes.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    email: text('email'),
-    division: text('division').$type<'sormena' | 'digitala'>(),
-    createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
-    nationalId: text('national_id'),
-    tutor: text('tutor'),
-    town: text('town'),
-    academicStatus: text('academic_status'),
-    erasmus: text('erasmus'),
-    dual: text('dual'),
-    notes: text('notes'),
-});
+export const classMembers = sqliteTable(
+    'class_members',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        studentRecordId: integer('student_record_id').references(
+            () => studentRecords.id,
+            { onDelete: 'restrict' },
+        ),
+        notesAuthorId: integer('notes_author_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        classId: integer('class_id')
+            .notNull()
+            .references(() => classes.id, { onDelete: 'cascade' }),
+        name: text('name').notNull(),
+        email: text('email'),
+        division: text('division').$type<'sormena' | 'digitala'>(),
+        createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+        nationalId: text('national_id'),
+        tutor: text('tutor'),
+        town: text('town'),
+        academicStatus: text('academic_status'),
+        erasmus: text('erasmus'),
+        dual: text('dual'),
+        notes: text('notes'),
+    },
+    (table) => [
+        index('class_members_class_id').on(table.classId),
+        index('class_members_student_record_id').on(table.studentRecordId),
+    ],
+);
 
-export const projects = sqliteTable('projects', {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    name: text('name').notNull(),
-    description: text('description'),
-    audienceSnapshot: text('audience_snapshot', {
-        mode: 'json',
-    }).$type<ClassGroupAudience>(),
-    numTeams: integer('num_teams'),
-    targetTeamSize: integer('target_team_size'),
-    projectType: text('project_type')
-        .$type<'narrative' | 'technical' | 'management' | 'balanced'>()
-        .notNull(),
-    createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
-    status: text('status')
-        .$type<'setup' | 'active' | 'completed' | 'archived'>()
-        .default('setup'),
-    ownerId: integer('owner_id').references(() => users.id, {
-        onDelete: 'set null',
-    }),
-    academicPeriod: text('academic_period'),
-    collectionYear: integer('collection_year'),
-    historyMode: text('history_mode')
-        .$type<HistoryMode>()
-        .notNull()
-        .default('balanced'),
-    archivedAt: text('archived_at'),
-    statusBeforeArchive: text('status_before_archive').$type<
-        'setup' | 'active' | 'completed'
-    >(),
-    adminEmail: text('admin_email'),
-    accessCode: text('access_code').unique(),
-    surveySettings: text('survey_settings', {
-        mode: 'json',
-    }).$type<ProjectSurveySettings>(),
-});
+export const projects = sqliteTable(
+    'projects',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        name: text('name').notNull(),
+        description: text('description'),
+        audienceSnapshot: text('audience_snapshot', {
+            mode: 'json',
+        }).$type<ClassGroupAudience>(),
+        numTeams: integer('num_teams'),
+        targetTeamSize: integer('target_team_size'),
+        projectType: text('project_type')
+            .$type<'narrative' | 'technical' | 'management' | 'balanced'>()
+            .notNull(),
+        createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+        status: text('status')
+            .$type<'setup' | 'active' | 'completed' | 'archived'>()
+            .default('setup'),
+        ownerId: integer('owner_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        academicPeriod: text('academic_period'),
+        collectionYear: integer('collection_year'),
+        historyMode: text('history_mode')
+            .$type<HistoryMode>()
+            .notNull()
+            .default('balanced'),
+        archivedAt: text('archived_at'),
+        statusBeforeArchive: text('status_before_archive').$type<
+            'setup' | 'active' | 'completed'
+        >(),
+        adminEmail: text('admin_email'),
+        accessCode: text('access_code').unique(),
+        surveySettings: text('survey_settings', {
+            mode: 'json',
+        }).$type<ProjectSurveySettings>(),
+    },
+    (table) => [index('projects_owner_id').on(table.ownerId)],
+);
 
 export const classGroups = sqliteTable(
     'class_groups',
@@ -196,6 +211,7 @@ export const classGroupMembers = sqliteTable(
         uniqueIndex('active_group_membership')
             .on(table.groupId, table.studentId)
             .where(sql`${table.leftAt} IS NULL`),
+        index('class_group_members_student_id').on(table.studentId),
     ],
 );
 
@@ -229,77 +245,106 @@ export const deletedProjectSources = sqliteTable('deleted_project_sources', {
 });
 
 // The legacy SQL name stores project participants, not persistent student identity.
-export const students = sqliteTable('students', {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    studentRecordId: integer('student_record_id').references(
-        () => studentRecords.id,
-        { onDelete: 'restrict' },
-    ),
-    projectId: integer('project_id').references(() => projects.id, {
-        onDelete: 'cascade',
-    }),
-    name: text('name').notNull(),
-    email: text('email'),
-    hasCompleted: integer('has_completed', { mode: 'boolean' }).default(false),
-    isExcluded: integer('is_excluded', { mode: 'boolean' }).default(false),
-});
+export const students = sqliteTable(
+    'students',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        studentRecordId: integer('student_record_id').references(
+            () => studentRecords.id,
+            { onDelete: 'restrict' },
+        ),
+        projectId: integer('project_id').references(() => projects.id, {
+            onDelete: 'cascade',
+        }),
+        name: text('name').notNull(),
+        email: text('email'),
+        hasCompleted: integer('has_completed', { mode: 'boolean' }).default(
+            false,
+        ),
+        isExcluded: integer('is_excluded', { mode: 'boolean' }).default(false),
+    },
+    (table) => [
+        index('students_project_id').on(table.projectId),
+        index('students_student_record_id').on(table.studentRecordId),
+    ],
+);
 
-export const responses = sqliteTable('responses', {
-    entryProvenance: text('entry_provenance', {
-        mode: 'json',
-    }).$type<EntryProvenance>(),
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    studentId: integer('student_id').references(() => students.id, {
-        onDelete: 'cascade',
-    }),
-    projectId: integer('project_id').references(() => projects.id, {
-        onDelete: 'cascade',
-    }),
-    skillsNarrative: text('skills_narrative', { mode: 'json' })
-        .$type<Skills['skillsNarrative']>()
-        .notNull(),
-    skillsTechnical: text('skills_technical', { mode: 'json' })
-        .$type<Skills['skillsTechnical']>()
-        .notNull(),
-    skillsManagement: text('skills_management', { mode: 'json' })
-        .$type<Skills['skillsManagement']>()
-        .notNull(),
-    skillsSoft: text('skills_soft', { mode: 'json' })
-        .$type<Skills['skillsSoft']>()
-        .notNull(),
-    preferWith: text('prefer_with', { mode: 'json' })
-        .$type<number[]>()
-        .notNull(),
-    preferAvoid: text('prefer_avoid', { mode: 'json' })
-        .$type<number[]>()
-        .notNull(),
-    comfort: text('comfort', { mode: 'json' }).$type<number[]>().notNull(),
-    completedAt: text('completed_at').default(sql`CURRENT_TIMESTAMP`),
-});
+export const responses = sqliteTable(
+    'responses',
+    {
+        entryProvenance: text('entry_provenance', {
+            mode: 'json',
+        }).$type<EntryProvenance>(),
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        studentId: integer('student_id').references(() => students.id, {
+            onDelete: 'cascade',
+        }),
+        projectId: integer('project_id').references(() => projects.id, {
+            onDelete: 'cascade',
+        }),
+        skillsNarrative: text('skills_narrative', { mode: 'json' })
+            .$type<Skills['skillsNarrative']>()
+            .notNull(),
+        skillsTechnical: text('skills_technical', { mode: 'json' })
+            .$type<Skills['skillsTechnical']>()
+            .notNull(),
+        skillsManagement: text('skills_management', { mode: 'json' })
+            .$type<Skills['skillsManagement']>()
+            .notNull(),
+        skillsSoft: text('skills_soft', { mode: 'json' })
+            .$type<Skills['skillsSoft']>()
+            .notNull(),
+        preferWith: text('prefer_with', { mode: 'json' })
+            .$type<number[]>()
+            .notNull(),
+        preferAvoid: text('prefer_avoid', { mode: 'json' })
+            .$type<number[]>()
+            .notNull(),
+        comfort: text('comfort', { mode: 'json' }).$type<number[]>().notNull(),
+        completedAt: text('completed_at').default(sql`CURRENT_TIMESTAMP`),
+    },
+    (table) => [
+        index('responses_project_id').on(table.projectId),
+        index('responses_student_id').on(table.studentId),
+    ],
+);
 
-export const teams = sqliteTable('teams', {
-    draftId: integer('draft_id').references(() => teamDrafts.id, {
-        onDelete: 'set null',
-    }),
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    projectId: integer('project_id').references(() => projects.id, {
-        onDelete: 'cascade',
-    }),
-    teamNumber: integer('team_number').notNull(),
-    memberIds: text('member_ids', { mode: 'json' }).$type<number[]>().notNull(),
-    justification: text('justification').notNull(),
-    algorithmVersion: text('algorithm_version').default('v2'),
-    createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
-});
+export const teams = sqliteTable(
+    'teams',
+    {
+        draftId: integer('draft_id').references(() => teamDrafts.id, {
+            onDelete: 'set null',
+        }),
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        projectId: integer('project_id').references(() => projects.id, {
+            onDelete: 'cascade',
+        }),
+        teamNumber: integer('team_number').notNull(),
+        memberIds: text('member_ids', { mode: 'json' })
+            .$type<number[]>()
+            .notNull(),
+        justification: text('justification').notNull(),
+        algorithmVersion: text('algorithm_version').default('v2'),
+        createdAt: text('created_at').default(sql`CURRENT_TIMESTAMP`),
+    },
+    (table) => [
+        index('teams_project_id').on(table.projectId),
+        index('teams_draft_id').on(table.draftId),
+    ],
+);
 
-export const teamHistory = sqliteTable('team_history', {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    projectId: integer('project_id').references(() => projects.id, {
-        onDelete: 'cascade',
-    }),
-    student1Id: integer('student1_id').notNull(),
-    student2Id: integer('student2_id').notNull(),
-});
+export const teamHistory = sqliteTable(
+    'team_history',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        projectId: integer('project_id').references(() => projects.id, {
+            onDelete: 'cascade',
+        }),
+        student1Id: integer('student1_id').notNull(),
+        student2Id: integer('student2_id').notNull(),
+    },
+    (table) => [index('team_history_project_id').on(table.projectId)],
+);
 
 export const users = sqliteTable('users', {
     id: integer('id').primaryKey({ autoIncrement: true }),
@@ -362,38 +407,47 @@ export const teacherResponsibilities = sqliteTable(
     ],
 );
 
-export const updateRequests = sqliteTable('update_requests', {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    studentId: integer('student_id')
-        .notNull()
-        .references(() => studentRecords.id, { onDelete: 'restrict' }),
-    issuedBy: integer('issued_by').references(() => users.id, {
-        onDelete: 'set null',
-    }),
-    projectId: integer('project_id').references(() => projects.id, {
-        onDelete: 'set null',
-    }),
-    participantId: integer('participant_id').references(() => students.id, {
-        onDelete: 'set null',
-    }),
-    classId: integer('class_id').references(() => classes.id, {
-        onDelete: 'set null',
-    }),
-    scope: text('scope').$type<'project' | 'period' | 'survey'>().notNull(),
-    surveyId: integer('survey_id').references(() => surveyCollections.id, {
-        onDelete: 'set null',
-    }),
-    academicPeriod: text('academic_period').notNull(),
-    assessmentAsked: integer('assessment_asked', { mode: 'boolean' }).notNull(),
-    preferencesAsked: integer('preferences_asked', {
-        mode: 'boolean',
-    }).notNull(),
-    tokenHash: text('token_hash').notNull().unique(),
-    createdAt: text('created_at').notNull(),
-    expiresAt: text('expires_at').notNull(),
-    consumedAt: text('consumed_at'),
-    revokedAt: text('revoked_at'),
-});
+export const updateRequests = sqliteTable(
+    'update_requests',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        studentId: integer('student_id')
+            .notNull()
+            .references(() => studentRecords.id, { onDelete: 'restrict' }),
+        issuedBy: integer('issued_by').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        projectId: integer('project_id').references(() => projects.id, {
+            onDelete: 'set null',
+        }),
+        participantId: integer('participant_id').references(() => students.id, {
+            onDelete: 'set null',
+        }),
+        classId: integer('class_id').references(() => classes.id, {
+            onDelete: 'set null',
+        }),
+        scope: text('scope').$type<'project' | 'period' | 'survey'>().notNull(),
+        surveyId: integer('survey_id').references(() => surveyCollections.id, {
+            onDelete: 'set null',
+        }),
+        academicPeriod: text('academic_period').notNull(),
+        assessmentAsked: integer('assessment_asked', {
+            mode: 'boolean',
+        }).notNull(),
+        preferencesAsked: integer('preferences_asked', {
+            mode: 'boolean',
+        }).notNull(),
+        tokenHash: text('token_hash').notNull().unique(),
+        createdAt: text('created_at').notNull(),
+        expiresAt: text('expires_at').notNull(),
+        consumedAt: text('consumed_at'),
+        revokedAt: text('revoked_at'),
+    },
+    (table) => [
+        index('update_requests_project_id').on(table.projectId),
+        index('update_requests_survey_id').on(table.surveyId),
+    ],
+);
 
 export const assessments = sqliteTable(
     'assessments',
@@ -442,6 +496,8 @@ export const assessments = sqliteTable(
     },
     (table) => [
         index('assessment_student_date').on(table.studentId, table.submittedAt),
+        index('assessments_project_id').on(table.projectId),
+        index('assessments_survey_id').on(table.surveyId),
     ],
 );
 
@@ -505,6 +561,8 @@ export const preferenceSubmissions = sqliteTable(
             table.scope,
             table.submittedAt,
         ),
+        index('preference_submissions_project_id').on(table.projectId),
+        index('preference_submissions_survey_id').on(table.surveyId),
     ],
 );
 
@@ -531,49 +589,63 @@ export const preferenceChoices = sqliteTable(
     ],
 );
 
-export const pairingRestrictions = sqliteTable('pairing_restrictions', {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    student1Id: integer('student1_id')
-        .notNull()
-        .references(() => studentRecords.id, { onDelete: 'restrict' }),
-    student2Id: integer('student2_id')
-        .notNull()
-        .references(() => studentRecords.id, { onDelete: 'restrict' }),
-    createdBy: integer('created_by').references(() => users.id, {
-        onDelete: 'set null',
-    }),
-    scope: text('scope').$type<'project' | 'period'>().notNull(),
-    projectId: integer('project_id').references(() => projects.id, {
-        onDelete: 'set null',
-    }),
-    academicPeriod: text('academic_period').notNull(),
-    reason: text('reason'),
-    createdAt: text('created_at').notNull(),
-    reviewAt: text('review_at').notNull(),
-    withdrawnAt: text('withdrawn_at'),
-});
+export const pairingRestrictions = sqliteTable(
+    'pairing_restrictions',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        student1Id: integer('student1_id')
+            .notNull()
+            .references(() => studentRecords.id, { onDelete: 'restrict' }),
+        student2Id: integer('student2_id')
+            .notNull()
+            .references(() => studentRecords.id, { onDelete: 'restrict' }),
+        createdBy: integer('created_by').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        scope: text('scope').$type<'project' | 'period'>().notNull(),
+        projectId: integer('project_id').references(() => projects.id, {
+            onDelete: 'set null',
+        }),
+        academicPeriod: text('academic_period').notNull(),
+        reason: text('reason'),
+        createdAt: text('created_at').notNull(),
+        reviewAt: text('review_at').notNull(),
+        withdrawnAt: text('withdrawn_at'),
+    },
+    (table) => [
+        index('pairing_restrictions_student1_id').on(table.student1Id),
+        index('pairing_restrictions_student2_id').on(table.student2Id),
+        index('pairing_restrictions_project_id').on(table.projectId),
+    ],
+);
 
-export const teamDrafts = sqliteTable('team_drafts', {
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    projectId: integer('project_id').references(() => projects.id, {
-        onDelete: 'set null',
-    }),
-    projectName: text('project_name').notNull(),
-    algorithmVersion: text('algorithm_version').$type<'v1' | 'v2'>().notNull(),
-    allocation: text('allocation', { mode: 'json' })
-        .$type<Allocation[]>()
-        .notNull(),
-    inputSnapshot: text('input_snapshot', {
-        mode: 'json',
-    }).$type<FormationSnapshot | null>(),
-    source: text('source')
-        .$type<'legacy-draft' | 'generated' | 'manual-adjustment'>()
-        .notNull(),
-    createdBy: integer('created_by').references(() => users.id, {
-        onDelete: 'set null',
-    }),
-    createdAt: text('created_at').notNull(),
-});
+export const teamDrafts = sqliteTable(
+    'team_drafts',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        projectId: integer('project_id').references(() => projects.id, {
+            onDelete: 'set null',
+        }),
+        projectName: text('project_name').notNull(),
+        algorithmVersion: text('algorithm_version')
+            .$type<'v1' | 'v2'>()
+            .notNull(),
+        allocation: text('allocation', { mode: 'json' })
+            .$type<Allocation[]>()
+            .notNull(),
+        inputSnapshot: text('input_snapshot', {
+            mode: 'json',
+        }).$type<FormationSnapshot | null>(),
+        source: text('source')
+            .$type<'legacy-draft' | 'generated' | 'manual-adjustment'>()
+            .notNull(),
+        createdBy: integer('created_by').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        createdAt: text('created_at').notNull(),
+    },
+    (table) => [index('team_drafts_project_id').on(table.projectId)],
+);
 
 export const confirmedAssignments = sqliteTable(
     'confirmed_assignments',
@@ -628,6 +700,7 @@ export const assignmentMembers = sqliteTable(
             table.assignmentId,
             table.studentId,
         ),
+        index('assignment_members_student_id').on(table.studentId),
     ],
 );
 
@@ -698,43 +771,54 @@ export const questionnaireVersions = sqliteTable(
         ),
     ],
 );
-export const surveyCollections = sqliteTable('survey_collections', {
-    kind: text('kind')
-        .$type<'preparation' | 'reflection'>()
-        .notNull()
-        .default('preparation'),
-    launchKey: text('launch_key').unique(),
-    assignmentId: integer('assignment_id').references(
-        () => confirmedAssignments.id,
-        { onDelete: 'restrict' },
-    ),
-    assignmentSnapshot: text('assignment_snapshot', {
-        mode: 'json',
-    }).$type<ReflectionAssignment>(),
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    name: text('name').notNull(),
-    versionId: integer('version_id')
-        .notNull()
-        .references(() => questionnaireVersions.id, { onDelete: 'restrict' }),
-    classId: integer('class_id').references(() => classes.id, {
-        onDelete: 'set null',
-    }),
-    className: text('class_name').notNull(),
-    collectionYear: integer('collection_year').notNull(),
-    groupIds: text('group_ids', { mode: 'json' }).$type<number[]>().notNull(),
-    division: text('division').$type<'sormena' | 'digitala' | null>(),
-    projectId: integer('project_id').references(() => projects.id, {
-        onDelete: 'set null',
-    }),
-    projectName: text('project_name'),
-    originProjectId: integer('origin_project_id'),
-    academicPeriod: text('academic_period').notNull(),
-    createdBy: integer('created_by').references(() => users.id, {
-        onDelete: 'set null',
-    }),
-    launchedAt: text('launched_at').notNull(),
-    closedAt: text('closed_at'),
-});
+export const surveyCollections = sqliteTable(
+    'survey_collections',
+    {
+        kind: text('kind')
+            .$type<'preparation' | 'reflection'>()
+            .notNull()
+            .default('preparation'),
+        launchKey: text('launch_key').unique(),
+        assignmentId: integer('assignment_id').references(
+            () => confirmedAssignments.id,
+            { onDelete: 'restrict' },
+        ),
+        assignmentSnapshot: text('assignment_snapshot', {
+            mode: 'json',
+        }).$type<ReflectionAssignment>(),
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        name: text('name').notNull(),
+        versionId: integer('version_id')
+            .notNull()
+            .references(() => questionnaireVersions.id, {
+                onDelete: 'restrict',
+            }),
+        classId: integer('class_id').references(() => classes.id, {
+            onDelete: 'set null',
+        }),
+        className: text('class_name').notNull(),
+        collectionYear: integer('collection_year').notNull(),
+        groupIds: text('group_ids', { mode: 'json' })
+            .$type<number[]>()
+            .notNull(),
+        division: text('division').$type<'sormena' | 'digitala' | null>(),
+        projectId: integer('project_id').references(() => projects.id, {
+            onDelete: 'set null',
+        }),
+        projectName: text('project_name'),
+        originProjectId: integer('origin_project_id'),
+        academicPeriod: text('academic_period').notNull(),
+        createdBy: integer('created_by').references(() => users.id, {
+            onDelete: 'set null',
+        }),
+        launchedAt: text('launched_at').notNull(),
+        closedAt: text('closed_at'),
+    },
+    (table) => [
+        index('survey_collections_project_id').on(table.projectId),
+        index('survey_collections_class_id').on(table.classId),
+    ],
+);
 export const surveyParticipants = sqliteTable(
     'survey_participants',
     {
@@ -756,6 +840,7 @@ export const surveyParticipants = sqliteTable(
     },
     (table) => [
         unique('survey_student_unique').on(table.surveyId, table.studentId),
+        index('survey_participants_student_id').on(table.studentId),
     ],
 );
 export const surveyResponses = sqliteTable(
@@ -789,6 +874,7 @@ export const surveyResponses = sqliteTable(
             table.surveyId,
             table.studentId,
         ),
+        index('survey_responses_student_id').on(table.studentId),
     ],
 );
 export const collaborationReports = sqliteTable(
@@ -825,6 +911,8 @@ export const collaborationReports = sqliteTable(
             table.submittedAt,
         ),
         index('collaboration_peer_date').on(table.peerId, table.submittedAt),
+        index('collaboration_reports_project_id').on(table.projectId),
+        index('collaboration_reports_survey_id').on(table.surveyId),
     ],
 );
 
@@ -857,5 +945,6 @@ export const activityCollaborations = sqliteTable(
             table.respondentId,
             table.submittedAt,
         ),
+        index('activity_collaborations_survey_id').on(table.surveyId),
     ],
 );
