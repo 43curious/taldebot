@@ -42,6 +42,20 @@ const { title, lang = 'eu' } = Astro.props;
 		:root { --page-gutter: 2rem; }
 	}
 
+	/* Terminal floor: a faint dot grid fixed behind the page that fades out
+	   toward the edges. Shared by the landing page and student surveys. */
+	.dot-floor::before {
+		content: '';
+		position: fixed;
+		inset: 0;
+		z-index: -1;
+		background-image: radial-gradient(circle, #cbd5e1 1px, transparent 1.5px);
+		background-size: 24px 24px;
+		background-position: center;
+		mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, #000 25%, transparent 100%);
+		pointer-events: none;
+	}
+
 	.page-gutters {
 		min-width: 0;
 		padding-inline: var(--page-gutter);
