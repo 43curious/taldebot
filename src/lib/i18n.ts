@@ -33,11 +33,19 @@ export const translations = {
             tagline: 'Taldeak sortzeko beste modu bat.',
             adminAccess: 'Admin Sarbidea',
             start: 'Hasi',
-            codeLabel: 'Proiektuaren kodea',
             codeHint: '4 zenbaki eta letra bat. Adibidez: 1234-A.',
             digitLabel: 'Kodearen zenbakia',
             letterLabel: 'Kodearen letra',
             codeError: 'Kode hau ez da existitzen',
+            flightCode: 'Hegaldi-kodea',
+            gate: 'Atea',
+            status: 'Egoera',
+            statuses: {
+                onTime: 'Garaiz',
+                boarding: 'Ontziratzen',
+                delayed: '+4 min',
+                cancelled: 'Bertan behera',
+            },
         },
 
         // Form - Section titles
@@ -240,11 +248,19 @@ Agintzea baino, entzutea nahiago duen pertsona bazara, edo gogoak jaisten direne
             tagline: 'Creating teams, uniting everyone.',
             adminAccess: 'Admin Access',
             start: 'Start',
-            codeLabel: 'Project code',
             codeHint: '4 digits and one letter. For example: 1234-A.',
             digitLabel: 'Code digit',
             letterLabel: 'Code letter',
             codeError: "This code doesn't exist",
+            flightCode: 'Flight code',
+            gate: 'Gate',
+            status: 'Status',
+            statuses: {
+                onTime: 'On time',
+                boarding: 'Boarding',
+                delayed: '+4 min',
+                cancelled: 'Cancelled',
+            },
         },
 
         // Form - Section titles

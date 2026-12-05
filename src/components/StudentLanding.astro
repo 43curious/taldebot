@@ -6,10 +6,40 @@ interface Props {
 }
 const { lang } = Astro.props;
 const tr = t(lang);
+
+// Air traffic lanes: each plane crosses the page along a straight lane through
+// (x, y) at the lane's angle. Negative delays start them mid-flight.
+const lanes = [
+    { x: '30%', y: '12%', angle: '-6deg', duration: '48s', delay: '-9s' },
+    { x: '70%', y: '30%', angle: '186deg', duration: '60s', delay: '-31s' },
+    { x: '22%', y: '52%', angle: '-3deg', duration: '54s', delay: '-22s' },
+    { x: '78%', y: '70%', angle: '173deg', duration: '66s', delay: '-45s' },
+    { x: '40%', y: '88%', angle: '-9deg', duration: '50s', delay: '-37s' },
+    { x: '60%', y: '6%', angle: '178deg', duration: '62s', delay: '-16s' },
+];
 ---
 
 <Layout title="TaldeBOT" lang={lang}>
-    <div class="landing-page" data-lang={lang}>
+    <div class="landing-page dot-floor" data-lang={lang}>
+        <div class="landing-sky" aria-hidden="true">
+            <svg width="0" height="0">
+                <symbol id="landing-plane" viewBox="-11 -9 22 18">
+                    <path d="M10 0C10 1 9 1.4 8 1.4H2L-3 8h-2.6l2.2-6.6H-7L-9 4h-1.6l1.2-4-1.2-4H-9l2 2.6h4.6L-5.6-8H-3l5 6.6h6c1 0 2 .4 2 1.4Z"></path>
+                </symbol>
+            </svg>
+            {lanes.map((lane) => (
+                <span
+                    class="landing-sky-lane"
+                    style={`--x: ${lane.x}; --y: ${lane.y}; --angle: ${lane.angle}; --duration: ${lane.duration}; --delay: ${lane.delay}`}
+                >
+                    <span class="landing-sky-plane" data-sky-plane>
+                        <svg>
+                            <use href="#landing-plane" />
+                        </svg>
+                    </span>
+                </span>
+            ))}
+        </div>
         <header class="page-gutters landing-header">
             <nav
                 class="landing-nav"
@@ -56,6 +86,13 @@ const tr = t(lang);
             </nav>
         </header>
         <main class="page-gutters landing-main">
+            <aside class="landing-board landing-board-gate" aria-hidden="true">
+                <span class="landing-board-label">{tr.landing.gate}</span>
+                <span
+                    class="landing-board-cell landing-gate"
+                    data-board-gate
+                ></span>
+            </aside>
             <section class="landing-content" aria-labelledby="landing-title">
                 <div class="landing-intro">
                     <h1
@@ -84,7 +121,9 @@ const tr = t(lang);
                     data-lang={lang}
                 >
                     <fieldset aria-describedby="code-help">
-                        <legend class="sr-only">{tr.landing.codeLabel}</legend>
+                        <legend class="landing-board-label landing-code-label">
+                            {tr.landing.flightCode}
+                        </legend>
                         <div id="otp-container" class="landing-code-fields">
                             {[1, 2, 3, 4].map((position) => (
                                 <input
@@ -129,8 +168,13 @@ const tr = t(lang);
                         <p id="error-message" role="alert" hidden>
                             {tr.landing.codeError}
                         </p>
-                        <button id="hasi-button" type="submit" disabled>
-                            {tr.landing.start}
+                        <button
+                            id="hasi-button"
+                            type="submit"
+                            aria-label={tr.landing.start}
+                            title={tr.landing.start}
+                            disabled
+                        >
                             <svg
                                 aria-hidden="true"
                                 viewBox="0 0 24 24"
@@ -148,6 +192,16 @@ const tr = t(lang);
                     </div>
                 </form>
             </section>
+            <aside
+                class="landing-board landing-board-status"
+                aria-hidden="true"
+            >
+                <span class="landing-board-label">{tr.landing.status}</span>
+                <span
+                    class="landing-board-cell landing-status"
+                    data-board-status={JSON.stringify(tr.landing.statuses)}
+                ></span>
+            </aside>
         </main>
         <footer class="page-gutters landing-footer">
             &copy; {new Date().getFullYear()} TaldeBOT · MU
@@ -159,11 +213,60 @@ const tr = t(lang);
 </script>
 <style>
     .landing-page {
+        position: relative;
+        isolation: isolate;
         min-height: 100svh;
         display: grid;
         grid-template-rows: auto 1fr auto;
         background: #f8fafc;
         color: #0f172a;
+    }
+    /* Air traffic: small planes cross the page on fixed lanes. Only transforms
+       animate, so the compositor runs them without layout or script work. */
+    .landing-sky {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        overflow: hidden;
+        pointer-events: none;
+    }
+    .landing-sky-lane {
+        position: absolute;
+        top: var(--y);
+        left: var(--x);
+        transform: rotate(var(--angle));
+    }
+    .landing-sky-plane {
+        display: block;
+    }
+    .landing-sky-plane svg {
+        display: block;
+        width: 14px;
+        height: 12px;
+        margin: -6px 0 0 -7px;
+        fill: #cbd5e1;
+        transition:
+            fill 0.4s,
+            transform 0.4s;
+    }
+    /* The plane lit for the entered flight code. */
+    .landing-sky-plane[data-lit] svg {
+        fill: #0d9488;
+        transform: scale(1.6);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .landing-sky-plane {
+            animation: landing-sky-fly var(--duration) linear var(--delay)
+                infinite;
+        }
+    }
+    @keyframes landing-sky-fly {
+        from {
+            transform: translateX(-90vmax);
+        }
+        to {
+            transform: translateX(90vmax);
+        }
     }
     .landing-header,
     .landing-footer {
@@ -180,7 +283,7 @@ const tr = t(lang);
         justify-content: flex-end;
         gap: 0.75rem;
     }
-    .landing-accent {
+    .landing-page :global(.landing-accent) {
         color: #0d9488;
     }
     .landing-actions {
@@ -222,14 +325,130 @@ const tr = t(lang);
         display: none;
     }
     .landing-main {
+        position: relative;
         display: grid;
-        width: min(100%, 36rem);
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto 1fr auto;
+        column-gap: 1rem;
+        width: min(100%, 72rem);
         margin-inline: auto;
     }
     .landing-content {
+        position: relative;
+        z-index: 1;
         display: grid;
-        grid-template-rows: 1fr auto 1fr;
+        grid-column: 1 / -1;
+        grid-row: 2;
+        grid-template-rows: auto auto auto;
+        align-content: center;
+        justify-self: center;
+        width: min(100%, 36rem);
         min-width: 0;
+    }
+    /* Departure board: each cell shows one row and slides the next one in
+       from above (see scripts/departureBoard.ts). */
+    .landing-board {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-column: 1;
+        justify-self: center;
+        justify-items: center;
+        gap: 0.625rem;
+        text-align: center;
+    }
+    /* Narrow layout: the gate sits above the title and the status below the
+       form. */
+    .landing-board-gate {
+        grid-row: 1;
+        padding-top: 0.5rem;
+    }
+    .landing-board-status {
+        grid-row: 3;
+        padding-top: 0.75rem;
+    }
+    .landing-board-label {
+        color: #64748b;
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+    .landing-board-cell {
+        display: block;
+        height: var(--row);
+        overflow-y: clip;
+    }
+    .landing-board-cell :global(.landing-board-strip) {
+        display: block;
+        margin-top: calc(-1 * var(--row));
+    }
+    .landing-board-cell :global(.landing-board-row) {
+        display: flex;
+        align-items: center;
+        height: var(--row);
+        white-space: nowrap;
+    }
+    .landing-gate {
+        --row: 2.75rem;
+        width: 5rem;
+        overflow: clip;
+        border-radius: 8px;
+    }
+    .landing-gate :global(.landing-board-row) {
+        justify-content: center;
+        color: #0f172a;
+        font-size: 1.375rem;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em;
+    }
+    .landing-gate :global([data-tone='orange']) {
+        background: #fdba74;
+    }
+    .landing-gate :global([data-tone='sky']) {
+        background: #7dd3fc;
+    }
+    .landing-gate :global([data-tone='green']) {
+        background: #86efac;
+    }
+    .landing-gate :global([data-tone='teal']) {
+        background: #0d9488;
+        color: #fff;
+    }
+    .landing-gate :global([data-tone='slate']) {
+        background: #e2e8f0;
+        color: #64748b;
+    }
+    /* Fixed width keeps the label centered while statuses of different
+       lengths cycle. */
+    .landing-status {
+        --row: 2.75rem;
+        width: 8.5rem;
+        font-size: 1.25rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+    }
+    .landing-status :global(.landing-board-row) {
+        justify-content: center;
+    }
+    .landing-status :global([data-tone='neutral']) {
+        color: #0f172a;
+    }
+    .landing-status :global([data-tone='green']) {
+        color: #16a34a;
+    }
+    .landing-status :global([data-tone='orange']) {
+        color: #ea580c;
+    }
+    .landing-status :global([data-tone='red']) {
+        color: #dc2626;
+    }
+    .landing-code-label {
+        display: block;
+        width: 100%;
+        margin-bottom: 0.625rem;
+        text-align: center;
     }
     .landing-intro {
         align-self: end;
@@ -244,40 +463,57 @@ const tr = t(lang);
         line-height: 1.1;
     }
     .landing-survey-title {
-        font-size: clamp(1.75rem, 6vw, 3rem);
-        letter-spacing: normal;
+        display: block;
         overflow-wrap: anywhere;
     }
-    .landing-survey-title :global(.landing-title-word) {
+    .landing-intro h1 :global(.landing-title-word) {
         display: inline-block;
         max-width: 100%;
     }
-    .landing-survey-title :global(.landing-title-reel) {
+    /* A reel is one line tall and as wide as its final letter. Clipping only
+       vertically lets wider passing letters spill sideways instead of being
+       cut off. Offsets are percentages of the line height. */
+    .landing-intro h1 :global(.landing-title-reel) {
         display: inline-block;
-        overflow: hidden;
-        vertical-align: bottom;
+        overflow-x: visible;
+        overflow-y: clip;
     }
-    .landing-survey-title :global(.landing-title-letter) {
+    .landing-survey-title[hidden] {
+        display: none;
+    }
+    .landing-intro h1 :global(.landing-title-strip) {
         display: block;
         position: relative;
     }
+    .landing-intro h1 :global(.landing-title-filler) {
+        display: none;
+    }
     @media (prefers-reduced-motion: no-preference) {
-        .landing-survey-title :global(.landing-title-letter) {
-            animation: landing-roll 400ms cubic-bezier(0.2, 0.65, 0.3, 1)
-                var(--reel-delay) both;
+        .landing-intro h1 :global(.landing-title-strip) {
+            animation: landing-spin var(--spin) both;
+            will-change: transform;
         }
-        .landing-survey-title :global(.landing-title-letter)::before {
+        .landing-intro h1 :global(.landing-title-filler) {
+            display: block;
             position: absolute;
-            inset-inline: 0;
-            bottom: 100%;
-            content: attr(data-from);
+            inset-inline: -1em;
+            top: calc(var(--step) * -100%);
+            text-align: center;
+            white-space: nowrap;
         }
     }
-    @keyframes landing-roll {
-        from {
-            transform: translateY(100%);
+    /* The strip rises from its starting letter, overshoots slightly and
+       settles, like a reel catching on its stop. */
+    @keyframes landing-spin {
+        0% {
+            transform: translateY(calc(var(--steps) * 100%));
+            animation-timing-function: cubic-bezier(0.32, 0.4, 0.3, 1);
         }
-        to {
+        86% {
+            transform: translateY(-8%);
+            animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1);
+        }
+        100% {
             transform: translateY(0);
         }
     }
@@ -364,24 +600,43 @@ const tr = t(lang);
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 0.75rem;
         min-height: 48px;
-        margin: 2rem auto 0;
-        padding: 1rem 3rem;
+        margin: 1.25rem auto 0;
+        padding: 1rem 2.5rem;
         border-radius: 16px;
-        background: #0d9488;
+        /* Teal into the blues and back, so the alternating flow on hover
+           never jumps. At rest only the teal end shows. */
+        background: linear-gradient(
+                110deg,
+                #0d9488,
+                #0891b2,
+                #0284c7,
+                #0891b2,
+                #0d9488
+            )
+            0% 50% / 300% 100%;
         color: #fff;
-        font-size: 1.25rem;
-        font-weight: 900;
         box-shadow: 0 20px 25px -5px rgb(13 148 136 / 30%);
         transition:
             opacity 0.3s,
             transform 0.3s,
-            visibility 0.3s,
-            background-color 0.2s;
+            visibility 0.3s;
     }
-    #hasi-button:hover:enabled {
-        background: #0f766e;
+    /* The flow only plays on hover or focus and pauses where it is, so the
+       gradient never snaps back. */
+    @media (prefers-reduced-motion: no-preference) {
+        #hasi-button {
+            animation: landing-button-flow 2.4s ease-in-out infinite alternate
+                paused;
+        }
+        #hasi-button:enabled:is(:hover, :focus-visible) {
+            animation-play-state: running;
+        }
+    }
+    @keyframes landing-button-flow {
+        to {
+            background-position: 100% 50%;
+        }
     }
     #hasi-button:active:enabled {
         transform: scale(0.95);
@@ -399,6 +654,7 @@ const tr = t(lang);
         text-align: center;
     }
     .landing-footer {
+        min-height: 3rem;
         display: grid;
         place-items: center;
         padding-block: 1rem;
@@ -418,6 +674,61 @@ const tr = t(lang);
         #hasi-button:disabled,
         #hasi-button:active:enabled {
             transform: none;
+        }
+    }
+    @media (min-width: 72rem) {
+        .landing-main {
+            grid-template-columns: 1fr minmax(0, 36rem) 1fr;
+            grid-template-rows: 1fr;
+            column-gap: 2rem;
+        }
+        /* Equal rows around the code fields keep them at the vertical center,
+           level with the board, while the title grows upward. */
+        .landing-content {
+            grid-column: 2;
+            grid-row: 1;
+            grid-template-rows: 1fr auto 1fr;
+            align-content: normal;
+        }
+        .landing-board {
+            align-self: center;
+            gap: 1.25rem;
+        }
+        .landing-footer {
+            min-height: 4.75rem;
+        }
+        #hasi-button {
+            margin-top: 2rem;
+        }
+        /* Same spacing as the board columns so all three labels share a row. */
+        .landing-code-label {
+            margin-bottom: 1.25rem;
+        }
+        .landing-board-gate,
+        .landing-board-status {
+            grid-row: 1;
+            padding: 0;
+        }
+        .landing-board-gate {
+            grid-column: 1;
+            justify-self: start;
+        }
+        .landing-board-status {
+            grid-column: 3;
+            justify-self: end;
+        }
+        .landing-gate {
+            --row: 5rem;
+            width: 9rem;
+            border-radius: 12px;
+        }
+        .landing-gate :global(.landing-board-row) {
+            font-size: 2.75rem;
+        }
+        .landing-status {
+            --row: 5rem;
+            width: 13rem;
+            font-size: 2rem;
         }
     }
     @media (min-width: 640px) {
