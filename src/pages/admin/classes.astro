@@ -7,25 +7,15 @@ import { loadClassOptions, selectClassScope } from '../../lib/classSelection';
 import { studentProjectAssessments } from '../../lib/studentAssessmentHistory';
 import { db } from '../../lib/db';
 import { classMembers, classes, degrees } from '../../../db/schema';
-import { asc, eq, and, inArray, sql } from 'drizzle-orm';
-import { prepareRosterImport } from '../../lib/roster';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { isClassAction, runClassAction } from '../../lib/classActions';
+import { academicPeriod } from '../../lib/studentIdentity';
 import {
-    academicPeriod,
-    importStudents,
-    updateStudentIdentity,
-    endEnrollment,
-    moveStudent,
-    enrollExistingStudent,
-} from '../../lib/studentIdentity';
-import {
-    requireClass,
-    requireMaster,
     isMaster,
     classFilter,
     canReadStudent,
 } from '../../lib/access';
 const access = Astro.locals.teacherAccess;
-import Papa from 'papaparse';
 
 const editing = Astro.url.searchParams.get('mode') === 'edit';
 const search = (Astro.url.searchParams.get('q') || '').trim();
@@ -59,206 +49,12 @@ if (Astro.request.method === 'POST') {
             action === 'save-student' ? Number(value(form, 'id')) : 0;
         importing = action === 'import';
         adding = action === 'add-student';
-        if (['degree', 'save-degree'].includes(action)) requireMaster(access);
-        if (['class', 'save-class'].includes(action) && !isMaster(access)) {
-            const degreeId = Number(value(form, 'degreeId'));
-            const allowed = await db.query.teacherResponsibilities.findFirst({
-                where: (row, { and, eq }) =>
-                    and(
-                        eq(row.userId, access.actor.id),
-                        eq(row.degreeId, degreeId),
-                    ),
-            });
-            if (!allowed)
-                throw new Error('Gradu horretarako baimenik ez duzu.');
-        }
-        if (['save-class', 'delete-class'].includes(action))
-            requireClass(access, Number(value(form, 'id')));
-        if (
-            [
-                'add-student',
-                'save-student',
-                'import',
-                'delete-student',
-                'move-student',
-                'enroll-student',
-            ].includes(action)
-        )
-            requireClass(access, Number(value(form, 'classId')));
-        if (action === 'degree') {
-            const name = value(form, 'name');
-            if (!name) throw new Error('Graduaren izena beharrezkoa da.');
-            await db.insert(degrees).values({ name }).onConflictDoNothing();
-            success = 'Gradua gorde da.';
-        } else if (action === 'save-degree') {
-            const id = Number(value(form, 'id'));
-            const name = value(form, 'name');
-            if (!id || !name)
-                throw new Error('Graduaren izena beharrezkoa da.');
-            await db.update(degrees).set({ name }).where(eq(degrees.id, id));
-            success = 'Gradua eguneratu da.';
-        } else if (action === 'class') {
-            const name = value(form, 'name');
-            const year = Number(value(form, 'year'));
-            const degreeId = Number(value(form, 'degreeId')) || null;
-            if (!name || !Number.isInteger(year) || year < 1)
-                throw new Error(
-                    'Klasearen izena eta urte balioduna behar dira.',
-                );
-            const [created] = await db
-                .insert(classes)
-                .values({ name, year, degreeId })
-                .returning({ id: classes.id });
-            activeClassId = created.id;
-            success = 'Klasea sortu da.';
-        } else if (action === 'save-class') {
-            const id = Number(value(form, 'id'));
-            const name = value(form, 'name');
-            const year = Number(value(form, 'year'));
-            const degreeId = Number(value(form, 'degreeId')) || null;
-            if (!id || !name || !Number.isInteger(year) || year < 1)
-                throw new Error('Klasearen datuak ez dira baliodunak.');
-            await db
-                .update(classes)
-                .set({ name, year, degreeId })
-                .where(eq(classes.id, id));
-            success = 'Klasea eguneratu da.';
-        } else if (action === 'add-student') {
-            const name = value(form, 'name');
-            const email = value(form, 'email') || null;
-            if (!activeClassId || !name)
-                throw new Error('Klasea eta ikaslearen izena behar dira.');
-            const existing = await db
-                .select()
-                .from(classMembers)
-                .where(eq(classMembers.classId, activeClassId));
-            const { members } = prepareRosterImport(
-                Papa.unparse([[name, email || '']]),
-                existing,
-            );
-            if (!members.length)
-                throw new Error('Ikaslea dagoeneko badago klase honetan.');
-            await importStudents(db, access, activeClassId, [{ name, email }]);
-            adding = false;
-            success = 'Ikaslea gehitu da.';
-        } else if (action === 'save-student') {
-            const id = Number(value(form, 'id'));
-            const name = value(form, 'name');
-            if (!id || !name)
-                throw new Error('Ikaslearen izena beharrezkoa da.');
-            const division = value(form, 'division');
-            const email = value(form, 'email');
-            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-                throw new Error('Emaila ez da balioduna.');
-            if (division && division !== 'sormena' && division !== 'digitala')
-                throw new Error('Taldea ez da balioduna.');
-            await db.transaction(async (tx) => {
-                const member = await tx.query.classMembers.findFirst({
-                    where: and(
-                        eq(classMembers.id, id),
-                        eq(classMembers.classId, activeClassId),
-                    ),
-                });
-                if (!member?.studentRecordId)
-                    throw new Error(
-                        'Ikaslearen identitatea berrikusi behar da.',
-                    );
-                await updateStudentIdentity(
-                    tx,
-                    member.studentRecordId,
-                    name,
-                    email || null,
-                );
-                const canEditNotes =
-                    isMaster(access) ||
-                    !member.notes ||
-                    member.notesAuthorId === access.actor.id;
-                if (!canEditNotes && form.has('notes'))
-                    throw new Error('Oharrak egilearentzat bakarrik dira.');
-                await tx
-                    .update(classMembers)
-                    .set({
-                        tutor: value(form, 'tutor') || null,
-                        division:
-                            division === 'sormena' || division === 'digitala'
-                                ? division
-                                : null,
-                        academicStatus: value(form, 'academicStatus') || null,
-                        ...(canEditNotes
-                            ? {
-                                  notes: value(form, 'notes') || null,
-                                  notesAuthorId: access.actor.id,
-                              }
-                            : {}),
-                    })
-                    .where(eq(classMembers.id, id));
-            });
-            success = 'Ikaslea eguneratu da.';
-        } else if (action === 'import') {
-            const classId = Number(value(form, 'classId'));
-            if (!classId)
-                throw new Error(
-                    'Aukeratu klase bat eta gehitu inportatzeko datuak.',
-                );
-            const existing = await db
-                .select()
-                .from(classMembers)
-                .where(eq(classMembers.classId, classId));
-            const { members, skipped } = prepareRosterImport(
-                value(form, 'csv'),
-                existing,
-            );
-            if (members.length)
-                await importStudents(db, access, classId, members);
-            success = `${members.length} ikasle inportatu dira.${skipped ? ` ${skipped} errepikatu saltatu dira.` : ''}`;
-        } else if (action === 'delete-student') {
-            await db.transaction((tx) =>
-                endEnrollment(
-                    tx,
-                    Number(value(form, 'id')),
-                    Number(value(form, 'classId')),
-                ),
-            );
-            success = 'Matrikula amaitu da. Ikaslearen jarraipena gorde da.';
-        } else if (action === 'enroll-student') {
-            const member = await db.query.classMembers.findFirst({
-                where: and(
-                    eq(classMembers.id, Number(value(form, 'id'))),
-                    eq(classMembers.classId, activeClassId),
-                ),
-            });
-            if (!member?.studentRecordId)
-                throw new Error('Ikaslearen identitatea berrikusi behar da.');
-            await enrollExistingStudent(
-                db,
-                access,
-                member.studentRecordId,
-                Number(value(form, 'destinationClassId')),
-                value(form, 'academicPeriod') || academicPeriod(),
-            );
-            success =
-                'Matrikula gehitu da. Aurreko klaseetako matrikulak mantendu dira.';
-        } else if (action === 'move-student') {
-            await moveStudent(
-                db,
-                access,
-                Number(value(form, 'id')),
-                Number(value(form, 'destinationClassId')),
-                value(form, 'academicPeriod') || academicPeriod(),
-            );
-            success = 'Ikaslea klasez aldatu da. Aurreko jarraipena gorde da.';
-        } else if (action === 'delete-class') {
-            await db.transaction(async (tx) => {
-                const id = Number(value(form, 'id'));
-                const members = await tx.query.classMembers.findMany({
-                    where: eq(classMembers.classId, id),
-                });
-                for (const member of members)
-                    await endEnrollment(tx, member.id);
-                await tx.delete(classes).where(eq(classes.id, id));
-            });
-            success = 'Klasea ezabatu da.';
-        }
+        if (!isClassAction(action))
+            throw new Error('Ekintza ez da ezagutzen.');
+        const result = await runClassAction(db, access, action, form);
+        success = result.message;
+        if (result.classId) activeClassId = result.classId;
+        if (action === 'add-student') adding = false;
     } catch (e) {
         error =
             e instanceof Error && e.message
