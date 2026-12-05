@@ -33,6 +33,17 @@ npm run db:seed -- --local
 
 Komandoak aukerako demo bat sortzen du, migrazioak aplikatu ondoren. Lehendik dagoen demoa mantentzen du. Erabili **Inkesta probatu** aukera inprimakia daturik gorde gabe arakatzeko.
 
+## Proba modua
+
+Garapen-zerbitzarian (`npm run dev`), alboko menuko **Proba modua** botoiak irakaslearen saioa proba-datu-base batera eramaten du: `sqlite.sandbox.db` (aldatzeko, `SANDBOX_DATABASE_URL`, beti `file:`). Datu-base nagusia ez da ukitzen. Lehen aldian, fikziozko gradu, klase eta 12 ikasle sortzen dira, eta saioko irakasleak master baimena du bertan. Goiko eskuineko etiketak modua erakusten du; **Berrezarri** aukerak proba-datu guztiak ezabatzen ditu, eta **Irten** aukerak datu-base nagusira itzultzen zaitu.
+
+Prozesu osoa proba daiteke: proiektua sortu, galderak gorde, taldeak osatu eta berretsi, balorazioa hasi, emaitzak irakurri eta esportatu. Inkesta ireki baten orrian, **Proba-ikasleak** atalak bi aukera ditu:
+
+- **Ireki ikasle gisa**: ikaslearen inprimakia irekitzen du proiektuaren kodearekin, ikasleek ikusten duten moduan.
+- **Bete ikasleen erantzunak**: falta diren erantzun guztiak betetzen ditu, ikasleen bide bera erabilita eta datu sinesgarriekin.
+
+Proba-kodeak irakaslearen nabigatzailean bakarrik dabiltza; saiorik gabe, kode hori ez da existitzen. Produkzioko eraikuntzak ez du modu hau gaitzen.
+
 ## Aldaketak egiaztatu
 
 ```sh

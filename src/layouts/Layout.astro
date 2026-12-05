@@ -1,5 +1,6 @@
 ---
 import '../styles/tailwind.css';
+import SandboxBanner from '../components/SandboxBanner.astro';
 
 interface Props {
 	title: string;
@@ -23,6 +24,7 @@ const { title, lang = 'eu' } = Astro.props;
 		<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 	</head>
 	<body class="bg-slate-50 text-slate-900 font-['Inter',sans-serif] selection:bg-teal-500/20">
+		{Astro.locals.sandbox && <SandboxBanner />}
 		<slot />
 	</body>
 </html>

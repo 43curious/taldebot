@@ -1,0 +1,64 @@
+---
+// Development only: marks every page served from the sandbox database.
+---
+
+<div class="sandbox-banner" role="region" aria-label="Proba modua">
+    <p title="Proba-datuak; ez dira ikasle errealak.">
+        <strong>Proba modua</strong>
+    </p>
+    <form action="/api/admin/sandbox" method="POST">
+        <button
+            type="submit"
+            name="action"
+            value="reset"
+            onclick="return confirm('Proba-datu guztiak ezabatu eta hasierako klasera itzuli?')"
+        >
+            Berrezarri
+        </button>
+        <button type="submit" name="action" value="leave">
+            Irten
+        </button>
+    </form>
+</div>
+
+<style>
+    /* A corner pill, so it never covers the sidebar or page headings. */
+    .sandbox-banner {
+        position: fixed;
+        top: 0.5rem;
+        right: 0.75rem;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.15rem 0.15rem 0.15rem 0.85rem;
+        border: 1px solid #fcd34d;
+        border-radius: 999px;
+        background: #fffbeb;
+        color: #92400e;
+        font-size: 0.8125rem;
+        box-shadow: 0 4px 12px #92400e14;
+    }
+    @media (max-width: 40rem) {
+        :global(body:has(.sandbox-banner)) {
+            padding-top: 2.75rem;
+        }
+    }
+    .sandbox-banner form {
+        display: flex;
+        gap: 0.25rem;
+    }
+    .sandbox-banner button {
+        min-height: 2.25rem;
+        padding: 0 0.75rem;
+        border-radius: 999px;
+        font-weight: 500;
+    }
+    .sandbox-banner button:hover {
+        background: #fef3c7;
+    }
+    .sandbox-banner button:focus-visible {
+        outline: 2px solid #b45309;
+        outline-offset: 2px;
+    }
+</style>

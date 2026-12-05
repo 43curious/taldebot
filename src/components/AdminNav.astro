@@ -114,6 +114,22 @@ const links = [
                 <span class="block truncate text-slate-800">{adminUser}</span>
             </span>
         </div>
+        {import.meta.env.DEV && !Astro.locals.sandbox && (
+            <form action="/api/admin/sandbox" method="POST" class="mt-1">
+                <button
+                    type="submit"
+                    name="action"
+                    value="enter"
+                    class="sidebar-link flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-amber-700 transition-all duration-200 hover:bg-amber-50"
+                    title="Proba modua"
+                >
+                    <svg class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3" />
+                    </svg>
+                    <span data-sidebar-label>Proba modua</span>
+                </button>
+            </form>
+        )}
         <form action="/api/admin/logout" method="POST" class="mt-1">
             <button
                 type="submit"

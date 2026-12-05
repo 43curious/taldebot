@@ -42,6 +42,16 @@ if (Astro.request.method === 'POST')
             if (form.get('confirmed') !== 'on')
                 throw new InputError('Baieztatu inkesta ixtea.');
             await closeSurvey(db, access, id.data);
+        } else if (
+            form.get('action') === 'simulate' &&
+            import.meta.env.DEV &&
+            Astro.locals.sandbox
+        ) {
+            const { simulateResponses } = await import('../../../lib/sandbox');
+            const count = await simulateResponses(db, access, id.data);
+            return Astro.redirect(
+                `/admin/surveys/${id.data}?simulated=${count}`,
+            );
         } else if (form.get('action') === 'add')
             await addSurveyParticipants(
                 db,
@@ -58,6 +68,14 @@ if (Astro.request.method === 'POST')
                 : 'Ezin izan da aldaketa gorde.';
     }
 const { survey, audience, version } = context;
+// Development only: answer as each student, or fill every pending answer.
+const studentLink =
+    import.meta.env.DEV && Astro.locals.sandbox && !survey.closedAt
+        ? await (
+              await import('../../../lib/sandbox')
+          ).sandboxStudentLinks(db, survey.id)
+        : undefined;
+const simulated = Astro.url.searchParams.get('simulated');
 const responses = await db.query.surveyResponses.findMany({
     where: eq(surveyResponses.surveyId, survey.id),
 });
@@ -224,6 +242,65 @@ const query = new URLSearchParams({
                     </a>
                 )}
         </div>
+        {studentLink &&
+            audience.some(
+                (person) =>
+                    !responses.some((r) => r.studentId === person.studentId),
+            ) && (
+                <section
+                    class="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:p-5"
+                    aria-labelledby="sandbox-tools"
+                >
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h2 id="sandbox-tools" class="text-base text-amber-900">
+                            Proba-ikasleak
+                        </h2>
+                        <form method="POST">
+                            <button
+                                type="submit"
+                                name="action"
+                                value="simulate"
+                                class="teacher-button"
+                            >
+                                Bete ikasleen erantzunak
+                            </button>
+                        </form>
+                    </div>
+                    <p class="mt-1 text-sm text-amber-900">
+                        Erantzun ikasle baten gisa, edo bete falta diren
+                        erantzun guztiak proba-datuekin.
+                    </p>
+                    <ul class="mt-3 flex flex-wrap gap-2">
+                        {audience
+                            .filter(
+                                (person) =>
+                                    !responses.some(
+                                        (r) => r.studentId === person.studentId,
+                                    ),
+                            )
+                            .map((person) => {
+                                const href = studentLink(person.studentId);
+                                return href ? (
+                                    <li>
+                                        <a
+                                            href={href}
+                                            target="_blank"
+                                            class="inline-flex min-h-11 items-center rounded-lg bg-white px-3 text-sm text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                                        >
+                                            Ireki ikasle gisa:{' '}
+                                            {person.studentName}
+                                        </a>
+                                    </li>
+                                ) : null;
+                            })}
+                    </ul>
+                </section>
+            )}
+        {simulated && (
+            <p role="status" class="mb-5 text-sm text-teal-700">
+                {simulated} proba-erantzun gorde dira.
+            </p>
+        )}
         {survey.kind !== 'reflection' && (
             <p class="mb-5 text-xs leading-relaxed text-slate-500">
                 Inkesta honek v{version.version} mantentzen du. Erantzunak
