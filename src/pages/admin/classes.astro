@@ -3,18 +3,16 @@ export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import ClassWorkspaceHeader from '../../components/ClassWorkspaceHeader.astro';
 import StudentAssessmentCharts from '../../components/StudentAssessmentCharts.astro';
+import StudentSkillProgress from '../../components/StudentSkillProgress.astro';
 import { loadClassOptions, selectClassScope } from '../../lib/classSelection';
 import { studentProjectAssessments } from '../../lib/studentAssessmentHistory';
+import { studentSkillProgress } from '../../lib/studentSkillProgress';
 import { db } from '../../lib/db';
 import { classMembers, classes, degrees } from '../../../db/schema';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { isClassAction, runClassAction } from '../../lib/classActions';
 import { academicPeriod } from '../../lib/studentIdentity';
-import {
-    isMaster,
-    classFilter,
-    canReadStudent,
-} from '../../lib/access';
+import { isMaster, classFilter, canReadStudent } from '../../lib/access';
 const access = Astro.locals.teacherAccess;
 
 const editing = Astro.url.searchParams.get('mode') === 'edit';
@@ -49,8 +47,7 @@ if (Astro.request.method === 'POST') {
             action === 'save-student' ? Number(value(form, 'id')) : 0;
         importing = action === 'import';
         adding = action === 'add-student';
-        if (!isClassAction(action))
-            throw new Error('Ekintza ez da ezagutzen.');
+        if (!isClassAction(action)) throw new Error('Ekintza ez da ezagutzen.');
         const result = await runClassAction(db, access, action, form);
         success = result.message;
         if (result.classId) activeClassId = result.classId;
@@ -279,9 +276,12 @@ const reportStudent =
               )
         : undefined;
 const reportStudentId = reportStudent?.studentRecordId;
-const reportHistory = reportStudentId
-    ? await studentProjectAssessments(db, access, reportStudentId)
-    : [];
+const [reportHistory, reportProgress] = reportStudentId
+    ? await Promise.all([
+          studentProjectAssessments(db, access, reportStudentId),
+          studentSkillProgress(db, access, reportStudentId),
+      ])
+    : [[], []];
 const rosterParams = new URLSearchParams();
 if (classScope.degree) rosterParams.set('degree', classScope.degree);
 if (classScope.selectedClass)
@@ -1080,7 +1080,9 @@ const reportUrl = (studentId: number) => {
                                                                                         </span>
                                                                                         {student.email && (
                                                                                             <span class="mt-0.5 block text-xs text-slate-500 [overflow-wrap:anywhere]">
-                                                                                                {student.email}
+                                                                                                {
+                                                                                                    student.email
+                                                                                                }
                                                                                             </span>
                                                                                         )}
                                                                                     </span>
@@ -1500,6 +1502,7 @@ const reportUrl = (studentId: number) => {
                                 Ikasleen zerrenda ↓
                             </a>
                         </div>
+                        <StudentSkillProgress evaluations={reportProgress} />
                         <StudentAssessmentCharts history={reportHistory} />
                     </section>
                 )}

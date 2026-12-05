@@ -29,6 +29,26 @@ const hasComments = version.questions.some(
     (question) =>
         question.type === 'self-comment' || question.type === 'peer-comment',
 );
+// One team at a time: the overview links to ?team=N, defaulting to the first.
+const selected =
+    teams.find(
+        (team) =>
+            String(team.teamNumber) === Astro.url.searchParams.get('team'),
+    ) ?? teams[0];
+const teamUrl = (teamNumber: number) => {
+    const params = new URLSearchParams(Astro.url.searchParams);
+    params.set('team', String(teamNumber));
+    return `?${params}#team-report`;
+};
+const whole = (value: number | null) => (value === null ? '—' : String(value));
+const change = (value: number | null) =>
+    value === null
+        ? ''
+        : value > 0
+          ? `+${value}`
+          : value < 0
+            ? `−${-value}`
+            : '0';
 const score = (value: number | null) =>
     value === null
         ? '—'
@@ -52,27 +72,31 @@ const signed = (value: number | null) =>
             Doikuntza orientagarria da, gehienez −2 edo +2 puntu; tutoreak
             erabakitzen du azken nota.
         </p>
-        <div class="mt-4 divide-y divide-slate-100">
-            {teams.map((team) => (
-                <a
-                    href={`#team-${team.teamNumber}`}
-                    class="flex min-h-11 flex-wrap items-center justify-between gap-3 py-3 text-sm"
-                >
-                    <span class="font-medium">{team.teamNumber}. taldea</span>
-                    <span class="flex flex-wrap gap-3 text-slate-500">
-                        <span>
-                            {team.answered}/{team.members.length} erantzun
-                        </span>
-                        <span class="font-semibold text-teal-800">
-                            Koefizientea: {score(team.groupMean)} / 10
-                        </span>
-                        <span>
-                            {team.complete ? 'Osatuta' : 'Behin-behinekoa'}
-                        </span>
-                    </span>
-                </a>
-            ))}
-        </div>
+        <nav class="mt-4" aria-label="Taldeak">
+            <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {teams.map((team) => (
+                    <li>
+                        <a
+                            href={teamUrl(team.teamNumber)}
+                            aria-current={
+                                team === selected ? 'page' : undefined
+                            }
+                            class="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:border-teal-300 aria-[current=page]:border-teal-600 aria-[current=page]:bg-teal-50"
+                        >
+                            <span class="font-medium text-slate-800">
+                                {team.teamNumber}. taldea
+                            </span>
+                            <span class="text-xs text-slate-500">
+                                {team.answered}/{team.members.length} ·{' '}
+                                <strong class="text-sm text-teal-800">
+                                    {score(team.groupMean)}
+                                </strong>
+                            </span>
+                        </a>
+                    </li>
+                ))}
+            </ul>
+        </nav>
         <details class="mt-3 text-sm text-slate-500">
             <summary class="flex min-h-11 cursor-pointer items-center text-teal-700">
                 Nola kalkulatzen da?
@@ -85,11 +109,11 @@ const signed = (value: number | null) =>
                     batezbestekoa da, autoebaluazioa barne.
                 </p>
                 <p>
-                    Taldearen koefizientea ikasleen koefizienteen
-                    batezbestekoa da: ikasle bakoitzak pisu bera du. Delta =
-                    ikaslearen koefizientea − taldearen koefizientea.
-                    Doikuntza = aldea, −2 eta +2 arteko mugarekin. Kalkuluak
-                    biribildu aurretik egiten dira.
+                    Taldearen koefizientea ikasleen koefizienteen batezbestekoa
+                    da: ikasle bakoitzak pisu bera du. Delta = ikaslearen
+                    koefizientea − taldearen koefizientea. Doikuntza = aldea, −2
+                    eta +2 arteko mugarekin. Kalkuluak biribildu aurretik egiten
+                    dira.
                 </p>
                 <p>
                     Adibidea: taldearen koefizientea 8,0 eta ikaslearena 7,3
@@ -100,14 +124,17 @@ const signed = (value: number | null) =>
             </div>
         </details>
     </div>
-    {teams.map((team) => (
+    {[selected].filter(Boolean).map((team) => (
         <article
-            id={`team-${team.teamNumber}`}
+            id="team-report"
             class="teacher-panel min-w-0 scroll-mt-5 p-4 sm:p-5"
+            aria-labelledby="team-report-title"
         >
             <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 class="text-lg">{team.teamNumber}. taldea</h2>
+                    <h2 id="team-report-title" class="text-lg">
+                        {team.teamNumber}. taldea
+                    </h2>
                     <p class="mt-1 text-sm text-slate-500">
                         {team.answered}/{team.members.length} erantzun ·{' '}
                         {team.complete
@@ -229,10 +256,86 @@ const signed = (value: number | null) =>
                     </tfoot>
                 </table>
             </div>
+            {hasSkills && (
+                <section class="mt-6" aria-labelledby="skill-progress-title">
+                    <h3 id="skill-progress-title" class="text-base">
+                        Gaitasunen bilakaera · hasiera eta amaiera
+                    </h3>
+                    <p class="mt-1 text-xs leading-relaxed text-slate-500">
+                        Taldeak osatzeko inkestako autoebaluazioa eta
+                        balorazioko amaierakoa, 1–10. Hasierako daturik gabe ez
+                        da bilakaerarik kalkulatzen.
+                    </p>
+                    <div
+                        class="mt-3 max-w-full overflow-x-auto rounded-lg border border-slate-200"
+                        role="region"
+                        aria-label={`${team.teamNumber}. taldearen gaitasunen bilakaera`}
+                        tabindex="0"
+                    >
+                        <table class="w-full border-collapse text-left text-sm">
+                            <thead class="border-b border-slate-200 bg-slate-50">
+                                <tr>
+                                    <th
+                                        scope="col"
+                                        class="min-w-40 p-3 font-medium"
+                                    >
+                                        Gaitasuna
+                                    </th>
+                                    {team.members.map((member) => (
+                                        <th
+                                            scope="col"
+                                            class="min-w-28 p-3 font-medium"
+                                        >
+                                            {member.studentName}
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 tabular-nums">
+                                {team.members[0]?.progress.map((skill, row) => (
+                                    <tr>
+                                        <th scope="row" class="p-3 font-normal">
+                                            {skill.label}
+                                        </th>
+                                        {team.members.map((member) => {
+                                            const value = member.progress[row];
+                                            return (
+                                                <td class="whitespace-nowrap p-3 text-slate-600">
+                                                    {whole(value.initial)} →{' '}
+                                                    {whole(value.final)}
+                                                    {value.change !== null && (
+                                                        <span
+                                                            class:list={[
+                                                                'ml-2 text-xs font-semibold',
+                                                                value.change > 0
+                                                                    ? 'text-teal-700'
+                                                                    : 'text-slate-500',
+                                                            ]}
+                                                        >
+                                                            {change(
+                                                                value.change,
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            );
+                                        })}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            )}
             {hasComments && (
                 <details class="mt-5">
                     <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-700">
-                        Iruzkinak · norberarena eta kideena
+                        Iruzkinak · norberarena eta kideena (
+                        {team.members.reduce(
+                            (count, member) => count + member.comments.length,
+                            0,
+                        )}
+                        )
                     </summary>
                     <div class="mt-2 divide-y divide-slate-100">
                         {team.members.map((member) => (
@@ -261,105 +364,6 @@ const signed = (value: number | null) =>
                                     </p>
                                 )}
                             </section>
-                        ))}
-                    </div>
-                </details>
-            )}
-            {hasSkills && (
-                <details class="mt-5">
-                    <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-700">
-                        Gaitasunen bilakaera · hasiera eta amaiera
-                    </summary>
-                    <p class="my-3 text-sm leading-relaxed text-slate-500">
-                        Modulu honetako hasierako autoebaluazioa eta amaierakoa
-                        alderatzen dira, 1–10 eskalan. Alde positiboak ikasleak
-                        hautemandako hobekuntza adierazten du. Hasierako daturik
-                        gabe ez da bilakaerarik kalkulatzen.
-                    </p>
-                    <div class="divide-y divide-slate-100">
-                        {team.members.map((member) => (
-                            <details class="py-2">
-                                <summary class="flex min-h-11 cursor-pointer items-center text-sm font-medium">
-                                    {member.studentName}
-                                </summary>
-                                {member.initialAssessment?.submittedAt && (
-                                    <p class="mb-3 text-xs text-slate-500">
-                                        Hasierako erantzuna:{' '}
-                                        {new Date(
-                                            member.initialAssessment
-                                                .submittedAt,
-                                        ).toLocaleDateString('eu-ES')}
-                                    </p>
-                                )}
-                                {member.progress.length ? (
-                                    <div class="overflow-x-auto">
-                                        <table class="w-full text-left text-sm">
-                                            <thead>
-                                                <tr class="border-b border-slate-200 text-slate-500">
-                                                    <th
-                                                        scope="col"
-                                                        class="py-2 pr-3 font-medium"
-                                                    >
-                                                        Gaitasuna
-                                                    </th>
-                                                    <th
-                                                        scope="col"
-                                                        class="p-2 font-medium"
-                                                    >
-                                                        Hasiera
-                                                    </th>
-                                                    <th
-                                                        scope="col"
-                                                        class="p-2 font-medium"
-                                                    >
-                                                        Amaiera
-                                                    </th>
-                                                    <th
-                                                        scope="col"
-                                                        class="p-2 font-medium"
-                                                    >
-                                                        Bilakaera
-                                                    </th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {member.progress.map(
-                                                    (skill) => (
-                                                        <tr class="border-b border-slate-100">
-                                                            <th
-                                                                scope="row"
-                                                                class="py-3 pr-3 font-normal"
-                                                            >
-                                                                {skill.label}
-                                                            </th>
-                                                            <td class="p-2">
-                                                                {score(
-                                                                    skill.initial,
-                                                                )}
-                                                            </td>
-                                                            <td class="p-2">
-                                                                {score(
-                                                                    skill.final,
-                                                                )}
-                                                            </td>
-                                                            <td class="p-2 font-medium">
-                                                                {signed(
-                                                                    skill.change,
-                                                                )}
-                                                            </td>
-                                                        </tr>
-                                                    ),
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                ) : (
-                                    <p class="py-3 text-sm text-slate-500">
-                                        Ez da gaitasun-galderarik egin ebaluazio
-                                        honetan.
-                                    </p>
-                                )}
-                            </details>
                         ))}
                     </div>
                 </details>
