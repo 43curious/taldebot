@@ -194,14 +194,12 @@ if (form) {
     };
     const sky = document.querySelector<HTMLElement>('.landing-sky')!;
     const dimPlanes = () => {
-        sky.removeAttribute('data-landing');
+        sky.removeAttribute('data-departing');
         planes.forEach((plane) => plane.removeAttribute('data-lit'));
     };
-    // An evaluation code ends the journey: every plane lands, the lit one too.
-    const landPlanes = () => {
-        lightPlane();
-        sky.setAttribute('data-landing', '');
-    };
+    // An evaluation code ends the journey: every plane turns orange and
+    // speeds off the page.
+    const departPlanes = () => sky.setAttribute('data-departing', '');
     titleBrand.addEventListener('animationend', settleReel);
     titlePreview.addEventListener('animationend', settleReel);
 
@@ -251,13 +249,13 @@ if (form) {
         if (signal.aborted) return;
         showTitle(title || brand);
         // The code is the flight code: a known survey is boarding, a team
-        // evaluation has landed, an unknown code is cancelled, and an
+        // evaluation has departed, an unknown code is cancelled, and an
         // unanswered lookup keeps the board cycling.
         if (found && evaluation) {
-            board.landed(code);
-            landPlanes();
+            board.departed(code);
+            departPlanes();
         } else if (found) {
-            sky.removeAttribute('data-landing');
+            sky.removeAttribute('data-departing');
             board.boarding(code);
             lightPlane();
         } else if (found === false) {

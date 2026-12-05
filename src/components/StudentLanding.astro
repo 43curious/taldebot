@@ -16,11 +16,7 @@ const lanes = [
     { x: '78%', y: '70%', angle: '173deg', duration: '66s', delay: '-45s' },
     { x: '40%', y: '88%', angle: '-9deg', duration: '50s', delay: '-37s' },
     { x: '60%', y: '6%', angle: '178deg', duration: '62s', delay: '-16s' },
-].map((lane) => ({
-    ...lane,
-    // Landed planes level out, keeping the direction they were flying.
-    level: Math.abs(parseFloat(lane.angle)) > 90 ? '180deg' : '0deg',
-}));
+];
 ---
 
 <Layout title="TaldeBOT" lang={lang}>
@@ -34,7 +30,7 @@ const lanes = [
             {lanes.map((lane) => (
                 <span
                     class="landing-sky-lane"
-                    style={`--x: ${lane.x}; --y: ${lane.y}; --angle: ${lane.angle}; --level: ${lane.level}; --duration: ${lane.duration}; --delay: ${lane.delay}`}
+                    style={`--x: ${lane.x}; --y: ${lane.y}; --angle: ${lane.angle}; --duration: ${lane.duration}; --delay: ${lane.delay}`}
                 >
                     <span class="landing-sky-plane" data-sky-plane>
                         <svg>
@@ -263,35 +259,32 @@ const lanes = [
         fill: #0d9488;
         transform: scale(1.6);
     }
-    /* An evaluation code: the work is done, so the planes stop and touch
-       down on a runway at the foot of the page. */
-    .landing-sky::after {
-        content: '';
-        position: absolute;
-        inset: auto 0 1.25rem;
-        border-top: 1px dashed #cbd5e1;
-        opacity: 0;
+    /* An evaluation code: the work is done, so every plane turns orange and
+       speeds away along its lane. Easing in ramps the speed up; the extra
+       translate composes with the flight animation, which pauses. */
+    .landing-sky-plane {
         transition: opacity 0.6s;
     }
-    .landing-sky[data-landing]::after {
-        opacity: 1;
-    }
-    .landing-sky[data-landing] .landing-sky-lane {
-        top: calc(100% - 1.25rem - 6px);
-        transform: rotate(var(--level));
-    }
-    .landing-sky[data-landing] .landing-sky-plane {
+    .landing-sky[data-departing] .landing-sky-plane {
         animation-play-state: paused;
+        translate: 200vmax 0;
+        opacity: 0;
+        transition:
+            translate 1.8s cubic-bezier(0.6, 0, 1, 0.4),
+            opacity 0s 1.8s;
+    }
+    .landing-sky[data-departing] .landing-sky-plane svg {
+        fill: #f97316;
     }
     @media (prefers-reduced-motion: no-preference) {
         .landing-sky-plane {
             animation: landing-sky-fly var(--duration) linear var(--delay)
                 infinite;
         }
-        .landing-sky-lane {
-            transition:
-                top 2.4s cubic-bezier(0.3, 0, 0.2, 1),
-                transform 2.4s cubic-bezier(0.3, 0, 0.2, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .landing-sky[data-departing] .landing-sky-plane {
+            transition: none;
         }
     }
     @keyframes landing-sky-fly {

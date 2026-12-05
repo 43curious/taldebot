@@ -808,9 +808,14 @@ export async function projectCodePreview(
         return { title: displayTitle(project.name), evaluation: false };
     try {
         const { survey } = await requireCodeProjectSurvey(store, project);
+        // Evaluations are named “<project> · Talde-lanaren balorazioa” for
+        // teachers; students see the project, as on the survey page.
+        const evaluation = survey.kind === 'reflection';
         return {
-            title: displayTitle(survey.name),
-            evaluation: survey.kind === 'reflection',
+            title: displayTitle(
+                evaluation ? survey.projectName || project.name : survey.name,
+            ),
+            evaluation,
         };
     } catch (error) {
         if (!(error instanceof InputError)) throw error;

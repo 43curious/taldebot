@@ -687,7 +687,7 @@ it('uses the same project code for configurable preparation and confirmed-team e
         questions: preparation,
     });
     const before = await codeSurveyAudience(s.db, s.project.accessCode!);
-    // The landing page boards preparation codes and lands evaluation codes.
+    // The landing page boards preparation codes and departs evaluation codes.
     expect(
         await projectCodePreview(s.db, s.project.accessCode!),
     ).toMatchObject({ evaluation: false });
@@ -745,9 +745,11 @@ it('uses the same project code for configurable preparation and confirmed-team e
     );
     const after = await codeSurveyAudience(s.db, s.project.accessCode!);
     expect(after.survey.kind).toBe('reflection');
-    expect(
-        await projectCodePreview(s.db, s.project.accessCode!),
-    ).toMatchObject({ evaluation: true });
+    // Students see the project, not “… · Talde-lanaren balorazioa”.
+    expect(await projectCodePreview(s.db, s.project.accessCode!)).toEqual({
+        title: s.project.name,
+        evaluation: true,
+    });
     expect(after.completed).toEqual([]);
     expect(
         (await codeCollectionContext(s.db, { ...prepTarget, surveyId: id }))
