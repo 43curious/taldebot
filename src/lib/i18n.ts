@@ -37,6 +37,8 @@ export const translations = {
             digitLabel: 'Kodearen zenbakia',
             letterLabel: 'Kodearen letra',
             codeError: 'Kode hau ez da existitzen',
+            codeLimited:
+                'Kode oker gehiegi sare honetatik. Itxaron 10 minutu eta saiatu berriro.',
             flightCode: 'Hegaldi-kodea',
             gate: 'Atea',
             status: 'Egoera',
@@ -252,6 +254,8 @@ Agintzea baino, entzutea nahiago duen pertsona bazara, edo gogoak jaisten direne
             digitLabel: 'Code digit',
             letterLabel: 'Code letter',
             codeError: "This code doesn't exist",
+            codeLimited:
+                'Too many unknown codes from this network. Wait 10 minutes and try again.',
             flightCode: 'Flight code',
             gate: 'Gate',
             status: 'Status',

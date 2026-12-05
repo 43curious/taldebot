@@ -274,7 +274,9 @@ if (form) {
         }
     };
     const location = new URL(window.location.href);
-    if (location.searchParams.get('error') === 'not_found') {
+    const reason = location.searchParams.get('error');
+    if (reason === 'not_found' || reason === 'too_many') {
+        if (reason === 'too_many') error.textContent = error.dataset.limited!;
         error.hidden = false;
         location.searchParams.delete('error');
         window.history.replaceState(

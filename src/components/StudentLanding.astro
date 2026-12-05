@@ -165,7 +165,12 @@ const lanes = [
                         </p>
                     </fieldset>
                     <div class="landing-code-actions">
-                        <p id="error-message" role="alert" hidden>
+                        <p
+                            id="error-message"
+                            role="alert"
+                            data-limited={tr.landing.codeLimited}
+                            hidden
+                        >
                             {tr.landing.codeError}
                         </p>
                         <button

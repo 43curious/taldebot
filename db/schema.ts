@@ -948,3 +948,11 @@ export const activityCollaborations = sqliteTable(
         index('activity_collaborations_survey_id').on(table.surveyId),
     ],
 );
+
+// Fixed-window counters for failed sign-ins and unknown access codes. Keys are
+// hashes, so neither usernames nor network addresses are stored.
+export const rateLimits = sqliteTable('rate_limits', {
+    key: text('key').primaryKey(),
+    windowStart: integer('window_start').notNull(),
+    hits: integer('hits').notNull(),
+});

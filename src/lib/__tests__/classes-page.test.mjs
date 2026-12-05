@@ -1478,12 +1478,13 @@ it('keeps class and dashboard actions available after a real login', async () =>
             const url = `${base}${prefix}/student/form/4617Z`;
             const picker = await fetch(url);
             expect(await picker.text()).toContain('Ane Collection');
+            // Each count includes the code-lookup limit read, run in parallel.
             expect(picker.headers.get('server-timing')).toContain(
-                'db_queries;desc="4"',
+                'db_queries;desc="5"',
             );
             const questionnaire = await fetch(`${url}?student=${aneId}`);
             expect(questionnaire.headers.get('server-timing')).toContain(
-                'db_queries;desc="6"',
+                'db_queries;desc="7"',
             );
             const html = await questionnaire.text();
             expect(html).toContain('Ane Collection');

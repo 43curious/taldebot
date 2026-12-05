@@ -10,18 +10,30 @@ try {
     const form = await Astro.request.formData();
     username = form.get('username')?.toString() ?? '';
     const password = form.get('password')?.toString() ?? '';
-    const [{ db }, { users }, { verifyPassword }, { eq }] = await Promise.all([
-        import('../../../lib/db'),
-        import('../../../../db/schema'),
-        import('../../../lib/auth'),
-        import('drizzle-orm'),
-    ]);
-    const user = await timed('user', () =>
-        db.query.users.findFirst({
-            where: eq(users.username, username),
-        }),
+    const [{ db }, { users }, { verifyPassword }, { eq }, limits] =
+        await Promise.all([
+            import('../../../lib/db'),
+            import('../../../../db/schema'),
+            import('../../../lib/auth'),
+            import('drizzle-orm'),
+            import('../../../lib/rateLimit'),
+        ]);
+    // Only failed attempts count, per account and address and per address.
+    const address = limits.requestAddress(Astro);
+    const account = `${username.trim().toLowerCase()}@${address}`;
+    const [user, accountLimited, addressLimited] = await timed('user', () =>
+        Promise.all([
+            db.query.users.findFirst({
+                where: eq(users.username, username),
+            }),
+            limits.isLimited(db, limits.loginAccountLimit, account),
+            limits.isLimited(db, limits.loginAddressLimit, address),
+        ]),
     );
-    if (
+    if (accountLimited || addressLimited) {
+        Astro.response.status = 429;
+        error = 'Saiakera gehiegi. Itxaron 15 minutu eta saiatu berriro.';
+    } else if (
         user &&
         (await timed('password', () =>
             verifyPassword(password, user.hashedPassword),
@@ -35,9 +47,14 @@ try {
             session.set('adminUser', user.fullName || user.username);
         });
         return Astro.redirect('/admin/dashboard');
+    } else {
+        await Promise.all([
+            limits.recordFailure(db, limits.loginAccountLimit, account),
+            limits.recordFailure(db, limits.loginAddressLimit, address),
+        ]);
+        Astro.response.status = 401;
+        error = 'Erabiltzaile edo pasahitz okerra';
     }
-    Astro.response.status = 401;
-    error = 'Erabiltzaile edo pasahitz okerra';
 } catch {
     Astro.response.status = 503;
     error = 'Errorea datuak bidaltzean. Saiatu berriro.';
